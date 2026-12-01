@@ -253,3 +253,9 @@ main section[style*="padding"]:not(.division-hero){padding-top:clamp(3.5rem,14vw
 .mobile-menu-foot .mm-concierge{display:inline-flex;align-items:center;gap:.45rem;min-height:var(--tap);width:auto;padding:0;margin:0;background:none;border:0;border-radius:0;box-shadow:none;color:var(--color-camel);font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer}
 .mobile-menu-foot .mm-concierge:hover{color:#F7F5F0}
 @media(min-width:900px){.mm-grid{grid-template-columns:minmax(0,440px) minmax(0,340px);justify-content:center;max-width:none}.mm-feature{aspect-ratio:4/5}}
+/* Refine v3.1: Shop pill lives in the menu on phones/tablets, in the island on desktop */
+@media(max-width:1180px){.island-shop{display:none}}
+.mobile-nav .mm-shop{display:inline-flex;align-items:center;justify-content:center;gap:.55rem;height:46px;padding:0 1.6rem;margin:0 0 1.6rem;border:0;border-radius:999px;background:#F7F5F0;color:#121212;font:600 .7rem/1 var(--font-editorial-sans);letter-spacing:.2em;text-transform:uppercase;opacity:0;transform:translateY(16px);transition:opacity .6s var(--ease-luxury),transform .6s var(--ease-luxury),background .3s ease}
+.mobile-menu.is-open .mobile-nav .mm-shop{opacity:1;transform:none;transition-delay:.3s,.3s,0s}
+.mobile-nav .mm-shop:hover{background:var(--color-camel);padding-left:1.6rem}
+.mobile-nav .mm-shop svg{width:15px;height:15px}

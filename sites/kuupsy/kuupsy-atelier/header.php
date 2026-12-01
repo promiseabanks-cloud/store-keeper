@@ -16,7 +16,6 @@ $kp_cur = trailingslashit((string) wp_parse_url($_SERVER['REQUEST_URI'] ?? '/', 
 // Menu groups: [label, [[path, label, description, booking?], ...]]. One list feeds desktop and mobile.
 $kp_groups = [
     ['Collections', [
-        [kp_shop_url('/'),  'Shop Online',   'Buy now'],
         ['/ready-to-wear/', 'Ready-to-Wear', 'Shop the collection'],
         ['/bespoke/',       'Bespoke',       'Made around you'],
         ['/bridal/',        'Bridal',        'Haute and traditional'],
@@ -97,6 +96,9 @@ $kp_group_current = function ($g) use ($kp_cur) {
     <div class="mobile-menu-inner" data-lenis-prevent>
         <div class="mm-grid">
             <nav class="mobile-nav" aria-label="<?php esc_attr_e('Mobile Navigation', 'kuupsy-atelier'); ?>">
+                <?php if (!kp_is_shop()) : ?>
+                <a class="mm-shop" href="<?php echo esc_url(kp_shop_url('/')); ?>"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l1 13H5z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></svg>Shop</a>
+                <?php endif; ?>
                 <?php $i = 0; foreach ($kp_groups as $g) : ?>
                     <div class="mm-group">
                         <?php if ($g[0] !== '') : ?><p class="mm-group-label"><?php echo esc_html($g[0]); ?></p><?php endif; ?>
