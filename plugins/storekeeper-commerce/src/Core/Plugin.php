@@ -314,7 +314,8 @@ final class Plugin
             $c->get(InventoryService::class),
             $c->get(Connection::class),
             $c->get(CustomerContext::class),
-            $c->get(\StoreKeeper\Commerce\Currency\CurrencyService::class)
+            $c->get(\StoreKeeper\Commerce\Currency\CurrencyService::class),
+            $c->get(\StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy::class)
         ));
 
         $container->singleton(GatewaySettings::class, static fn (Container $c): GatewaySettings => new GatewaySettings(

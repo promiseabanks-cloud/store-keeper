@@ -23,8 +23,11 @@ if (!isset($card) || !is_array($card)) {
         <?php else : ?>
             <span class="skf-card__placeholder"><?php echo esc_html($card['initials']); ?></span>
         <?php endif; ?>
+        <?php $cardMode = $card['fulfilment']['mode'] ?? 'stock'; ?>
         <?php if (!$card['in_stock']) : ?>
             <span class="skf-card__badge">Sold out</span>
+        <?php elseif ($cardMode !== 'stock') : ?>
+            <span class="skf-card__badge is-making"><?php echo $cardMode === 'bespoke' ? 'Bespoke' : 'Made to order'; ?></span>
         <?php endif; ?>
     </a>
 

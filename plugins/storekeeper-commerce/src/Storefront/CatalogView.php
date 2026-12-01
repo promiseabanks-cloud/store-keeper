@@ -32,7 +32,50 @@ final class CatalogView
         private readonly CustomerContext $customers,
         // Last and optional (D-046): without it prices are shown in naira.
         private readonly ?\StoreKeeper\Commerce\Currency\CurrencyService $currencies = null,
+        // Last and optional (D-045): made-to-order pieces are available without stock.
+        private readonly ?\StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy $fulfilment = null,
     ) {
+    }
+
+    /**
+     * @param list<int> $variantIds
+     * @return array<int,int>
+     */
+    private function availability(array $variantIds): array
+    {
+        if ($variantIds === []) {
+            return [];
+        }
+
+        return $this->fulfilment !== null
+            ? $this->fulfilment->availableMany($variantIds)
+            : $this->inventory->availableOnlineMany($variantIds);
+    }
+
+    /**
+     * How a product is made, for the shop's copy (D-045).
+     *
+     * @param array<string,mixed> $product
+     * @return array{mode:string,lead_time:?string,measurements:string,size_chart:?string}
+     */
+    private function fulfilmentInfo(array $product): array
+    {
+        return [
+            'mode' => \StoreKeeper\Commerce\Fulfilment\Fulfilment::mode($product),
+            'lead_time' => \StoreKeeper\Commerce\Fulfilment\Fulfilment::leadTimeLabel($product),
+            'measurements' => (string) ($product['measurements'] ?? 'none'),
+            'size_chart' => isset($product['size_chart']) && $product['size_chart'] !== '' ? (string) $product['size_chart'] : null,
+        ];
+    }
+
+    /** Stock wording for one variant, honest about pieces made after the order. */
+    private function stockLabel(string $mode, int $available, ?string $leadTime): string
+    {
+        return match ($mode) {
+            \StoreKeeper\Commerce\Fulfilment\Fulfilment::MADE_TO_ORDER => $available > 0 ? ($leadTime ?? 'Made to order') : 'Fully booked this week',
+            \StoreKeeper\Commerce\Fulfilment\Fulfilment::BESPOKE => 'By consultation',
+            default => Format::stock($available),
+        };
     }
 
     /** The shopper's currency; naira when none is chosen or offered. */
@@ -217,12 +260,13 @@ final class CatalogView
             $variantIds[] = $variantId;
         }
 
-        $stock = $this->inventory->availableOnlineMany($variantIds);
+        $stock = $this->availability($variantIds);
+        $making = $this->fulfilmentInfo($product);
         foreach ($variants as $variantId => $variant) {
             $available = $stock[$variantId] ?? 0;
             $variants[$variantId]['available'] = $available;
             $variants[$variantId]['in_stock'] = $available > 0;
-            $variants[$variantId]['stock_label'] = Format::stock($available);
+            $variants[$variantId]['stock_label'] = $this->stockLabel($making['mode'], $available, $making['lead_time']);
         }
 
         $values = [];
@@ -308,6 +352,7 @@ final class CatalogView
             'available' => $selected === null ? 0 : $selected['available'],
             'stock_label' => $selected === null ? 'Out of stock' : $selected['stock_label'],
             'in_stock' => $selected !== null && $selected['in_stock'],
+            'fulfilment' => $making,
             'gallery' => $gallery,
             'general_photos' => array_values(array_filter(array_map(fn (int $id): ?array => $this->image($id, 'large'), $general))),
             'photos_by_value' => array_map(
@@ -409,7 +454,7 @@ final class CatalogView
 
         $listId = $this->priceListId();
         $amounts = $listId === null ? [] : $this->prices->displayAmounts($listId, $variantIds);
-        $stock = $this->inventory->availableOnlineMany($variantIds);
+        $stock = $this->availability($variantIds);
         $media = $this->mediaFor($productIds);
         $swatches = $this->swatchesFor($productIds);
 
@@ -459,7 +504,9 @@ final class CatalogView
                     'is_range' => $to !== null && $from !== null && $to > $from,
                 ],
                 'available' => $available,
-                'in_stock' => $available > 0,
+                // A bespoke piece is never "sold out": it starts with a consultation.
+                'in_stock' => $available > 0 || \StoreKeeper\Commerce\Fulfilment\Fulfilment::mode($row) === \StoreKeeper\Commerce\Fulfilment\Fulfilment::BESPOKE,
+                'fulfilment' => $this->fulfilmentInfo($row),
                 'swatches' => $swatches[$productId] ?? [],
             ];
         }

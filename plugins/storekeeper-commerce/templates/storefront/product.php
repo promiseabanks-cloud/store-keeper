@@ -129,7 +129,7 @@ get_header();
 
             <div class="skf-buyline">
                 <span class="skf-price" data-sk-price><?php echo esc_html($selectedVariant['price_label'] ?? 'Ask for price'); ?></span>
-                <span class="skf-stock<?php echo $product['in_stock'] ? '' : ' is-out'; ?>" data-sk-stock>
+                <span class="skf-stock<?php echo $product['in_stock'] || ($product['fulfilment']['mode'] ?? '') === 'bespoke' ? '' : ' is-out'; ?>" data-sk-stock>
                     <?php echo esc_html($selectedVariant['stock_label'] ?? 'Out of stock'); ?>
                 </span>
             </div>
@@ -177,8 +177,23 @@ get_header();
                 </div>
             <?php endforeach; ?>
 
-            <?php if ($selectedVariant !== null && $selectedVariant['in_stock']) : ?>
-                <form class="skf-add" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+            <?php
+            $making = $product['fulfilment'] ?? ['mode' => 'stock', 'lead_time' => null, 'measurements' => 'none', 'size_chart' => null];
+            ?>
+            <?php if ($making['mode'] === 'bespoke') : ?>
+                <div class="skf-bespoke">
+                    <p class="skf-bespoke__lede">Made only for you, from your measurements. It starts with a consultation.</p>
+                    <?php
+                    $bespokeCta = apply_filters(
+                        'storekeeper_bespoke_cta',
+                        '<a class="skf-button" href="' . esc_url(home_url('/contact/')) . '">Book a consultation</a>',
+                        $product
+                    );
+                    echo wp_kses_post($bespokeCta);
+                    ?>
+                </div>
+            <?php elseif ($selectedVariant !== null && $selectedVariant['in_stock']) : ?>
+                <form class="skf-add<?php echo $making['mode'] === 'made_to_order' ? ' is-made-to-order' : ''; ?>" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
                     <input type="hidden" name="action" value="storekeeper_cart">
                     <input type="hidden" name="cart_action" value="add">
                     <input type="hidden" name="variant_id" value="<?php echo esc_attr((string) $selectedVariant['id']); ?>">
@@ -196,7 +211,33 @@ get_header();
                         >
                     </label>
 
-                    <button type="submit" class="skf-button">Add to cart</button>
+                    <?php if ($making['mode'] === 'made_to_order' && $making['measurements'] !== 'none') : ?>
+                        <?php $required = $making['measurements'] === 'required'; ?>
+                        <details class="skf-measure"<?php echo $required ? ' open' : ''; ?>>
+                            <summary>
+                                <span class="skf-measure__title">Your measurements</span>
+                                <span class="skf-measure__hint"><?php echo $required ? 'Needed to make this piece' : 'Optional: we can also take them at a fitting'; ?></span>
+                            </summary>
+                            <div class="skf-measure__unit" role="radiogroup" aria-label="Unit">
+                                <label><input type="radio" name="measurements[unit]" value="cm" checked> cm</label>
+                                <label><input type="radio" name="measurements[unit]" value="in"> inches</label>
+                            </div>
+                            <div class="skf-measure__grid">
+                                <?php foreach (\StoreKeeper\Commerce\Fulfilment\Fulfilment::MEASUREMENT_FIELDS as $key => $fieldLabel) : ?>
+                                    <label class="skf-measure__field">
+                                        <span><?php echo esc_html($fieldLabel); ?></span>
+                                        <input type="number" inputmode="decimal" step="0.1" min="1" name="measurements[values][<?php echo esc_attr($key); ?>]">
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                            <label class="skf-measure__note">
+                                <span>Notes for the tailor</span>
+                                <textarea name="measurements[note]" rows="2" maxlength="500" placeholder="Fit, length, anything we should know"></textarea>
+                            </label>
+                        </details>
+                    <?php endif; ?>
+
+                    <button type="submit" class="skf-button"><?php echo esc_html((string) apply_filters('storekeeper_add_to_cart_label', 'Add to cart', $product)); ?></button>
                 </form>
             <?php elseif ($selectedVariant !== null) : ?>
                 <p class="skf-notice">This option is out of stock. Choose another colour or ask us when it is back.</p>
