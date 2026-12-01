@@ -285,6 +285,8 @@ body.kp-shop .kp-pdp .skf-add__qty {
         padding-bottom: 72px;
     }
 
+    .kp-pdp__wrap--solo { grid-template-columns: minmax(0, 1fr); }
+
     .kp-pdp__rail { order: 0; margin-top: 34px; position: sticky; top: 110px; align-self: start; }
     .kp-pdp__rail ul { flex-direction: column; overflow: visible; gap: 14px; }
     .kp-pdp__rail li { flex: none; }

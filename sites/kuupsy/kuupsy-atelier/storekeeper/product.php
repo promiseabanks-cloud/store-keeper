@@ -86,7 +86,7 @@ $icons = [
 ?>
 
 <div class="kp-pdp">
-    <div class="kp-pdp__wrap">
+    <div class="kp-pdp__wrap<?php echo $related === [] ? ' kp-pdp__wrap--solo' : ''; ?>">
         <?php if ($related !== []) : ?>
             <aside class="kp-pdp__rail" aria-label="More in <?php echo esc_attr((string) ($product['category']['name'] ?? 'the collection')); ?>">
                 <p class="kp-pdp__rail-title"><?php echo esc_html((string) ($product['category']['name'] ?? 'More pieces')); ?></p>
