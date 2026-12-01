@@ -54,7 +54,149 @@
         );
     }
 
+    // D-045: how a piece is made. Shared by the create form and the row editor.
+    var MODE_LABELS = { stock: 'In stock', made_to_order: 'Made to order', bespoke: 'Bespoke (consultation)' };
+
+    function blankFulfilment() {
+        return { fulfilment_mode: 'stock', lead_time_min_days: '', lead_time_max_days: '', weekly_capacity: '', measurements: 'none', size_chart: '' };
+    }
+
+    function fulfilmentFrom(row) {
+        return {
+            fulfilment_mode: row.fulfilment_mode || 'stock',
+            lead_time_min_days: row.lead_time_min_days === null || row.lead_time_min_days === undefined ? '' : String(row.lead_time_min_days),
+            lead_time_max_days: row.lead_time_max_days === null || row.lead_time_max_days === undefined ? '' : String(row.lead_time_max_days),
+            weekly_capacity: row.weekly_capacity === null || row.weekly_capacity === undefined ? '' : String(row.weekly_capacity),
+            measurements: row.measurements || 'none',
+            size_chart: row.size_chart || ''
+        };
+    }
+
+    function fulfilmentPayload(value) {
+        var stock = value.fulfilment_mode === 'stock';
+        return {
+            fulfilment_mode: value.fulfilment_mode,
+            lead_time_min_days: stock || value.lead_time_min_days === '' ? null : Number(value.lead_time_min_days),
+            lead_time_max_days: stock || value.lead_time_max_days === '' ? null : Number(value.lead_time_max_days),
+            weekly_capacity: value.fulfilment_mode !== 'made_to_order' || value.weekly_capacity === '' ? null : Number(value.weekly_capacity),
+            measurements: stock ? 'none' : value.measurements,
+            size_chart: value.size_chart
+        };
+    }
+
+    function fulfilmentSummary(row) {
+        var mode = row.fulfilment_mode || 'stock';
+        if (mode === 'stock') {
+            return MODE_LABELS.stock;
+        }
+        var parts = [MODE_LABELS[mode]];
+        if (row.lead_time_min_days) {
+            parts.push(row.lead_time_min_days === row.lead_time_max_days || !row.lead_time_max_days
+                ? row.lead_time_min_days + ' days'
+                : row.lead_time_min_days + '–' + row.lead_time_max_days + ' days');
+        }
+        if (mode === 'made_to_order' && row.weekly_capacity) {
+            parts.push(row.weekly_capacity + '/week');
+        }
+        if (row.measurements === 'required') {
+            parts.push('measurements needed');
+        } else if (row.measurements === 'optional') {
+            parts.push('measurements optional');
+        }
+        return parts.join(' · ');
+    }
+
+    function FulfilmentFields(props) {
+        var value = props.value;
+        function set(key) {
+            return function (event) {
+                var next = Object.assign({}, value);
+                next[key] = event.target.value;
+                if (key === 'fulfilment_mode' && next.fulfilment_mode === 'stock') {
+                    next.measurements = 'none';
+                }
+                props.onChange(next);
+            };
+        }
+        var stock = value.fulfilment_mode === 'stock';
+
+        return el('div', { className: 'sk-form-grid' },
+            field('How it is made', el('select', { value: value.fulfilment_mode, onChange: set('fulfilment_mode') },
+                Object.keys(MODE_LABELS).map(function (key) {
+                    return el('option', { key: key, value: key }, MODE_LABELS[key]);
+                }))),
+            stock ? null : field('Lead time from (days)', el('input', {
+                type: 'number', min: '1', max: '365', value: value.lead_time_min_days,
+                required: value.fulfilment_mode === 'made_to_order', placeholder: '10',
+                onChange: set('lead_time_min_days')
+            })),
+            stock ? null : field('Lead time to (days)', el('input', {
+                type: 'number', min: '1', max: '365', value: value.lead_time_max_days, placeholder: '14',
+                onChange: set('lead_time_max_days')
+            })),
+            value.fulfilment_mode === 'made_to_order' ? field('Most you can make a week', el('input', {
+                type: 'number', min: '1', value: value.weekly_capacity, placeholder: 'No limit',
+                onChange: set('weekly_capacity')
+            })) : null,
+            stock ? null : field('Customer measurements', el('select', { value: value.measurements, onChange: set('measurements') },
+                el('option', { value: 'none' }, 'Not needed (standard sizes)'),
+                el('option', { value: 'optional' }, 'Optional'),
+                el('option', { value: 'required' }, 'Required at checkout'))),
+            field('Size chart', el('input', {
+                type: 'text', value: value.size_chart, placeholder: 'e.g. womens-standard',
+                onChange: set('size_chart')
+            }))
+        );
+    }
+
+    function FulfilmentEditor(props) {
+        var valueState = useState(fulfilmentFrom(props.row));
+        var value = valueState[0];
+        var setValue = valueState[1];
+
+        var busyState = useState(false);
+        var busy = busyState[0];
+        var setBusy = busyState[1];
+
+        var messageState = useState(null);
+        var message = messageState[0];
+        var setMessage = messageState[1];
+
+        function save(event) {
+            event.preventDefault();
+            setBusy(true);
+            setMessage(null);
+            apiFetch({
+                url: root + '/products/' + props.row.uuid + '/fulfilment',
+                method: 'PUT',
+                data: fulfilmentPayload(value)
+            }).then(function () {
+                props.onSaved();
+            }).catch(function (failure) {
+                setMessage({ tone: 'bad', text: failure.message || 'Could not save.' });
+                setBusy(false);
+            });
+        }
+
+        return el('form', { className: 'sk-inline-editor', onSubmit: save },
+            el(FulfilmentFields, { value: value, onChange: setValue }),
+            el('p', { className: 'sk-actions' },
+                el('button', { type: 'submit', className: 'button button-primary', disabled: busy }, busy ? 'Saving…' : 'Save'),
+                ' ',
+                el('button', { type: 'button', className: 'button', onClick: props.onCancel }, 'Cancel')),
+            notice(message)
+        );
+    }
+
     function Products(props) {
+        var fulfilmentState = useState(blankFulfilment());
+        var fulfilment = fulfilmentState[0];
+        var setFulfilment = fulfilmentState[1];
+
+        var editingState = useState(null);
+        var editing = editingState[0];
+        var setEditing = editingState[1];
+
         var nameState = useState('');
         var name = nameState[0];
         var setName = nameState[1];
@@ -98,20 +240,21 @@
                 url: root + '/products',
                 method: 'POST',
                 headers: { 'Idempotency-Key': idempotencyKey() },
-                data: {
+                data: Object.assign({
                     name: name,
                     description: description,
                     price_kobo: Math.round(Number(price || 0) * 100),
-                    stock: Number(stock || 0),
+                    stock: fulfilment.fulfilment_mode === 'stock' ? Number(stock || 0) : 0,
                     location_id: location ? Number(location) : null,
                     status: 'active'
-                }
+                }, fulfilmentPayload(fulfilment))
             }).then(function () {
                 setMessage({ tone: 'good', text: 'Saved. The product is live in your catalogue.' });
                 setName('');
                 setPrice('');
                 setStock('');
                 setDescription('');
+                setFulfilment(blankFulfilment());
                 props.onCreated();
             }).catch(function (failure) {
                 setMessage({ tone: 'bad', text: failure.message || 'Could not save the product.' });
@@ -139,7 +282,7 @@
                         placeholder: '8500',
                         onChange: function (event) { setPrice(event.target.value); }
                     })),
-                    field('Opening stock (pieces)', el('input', {
+                    fulfilment.fulfilment_mode !== 'stock' ? null : field('Opening stock (pieces)', el('input', {
                         type: 'number',
                         min: '0',
                         value: stock,
@@ -159,6 +302,8 @@
                     placeholder: 'What the customer needs to know',
                     onChange: function (event) { setDescription(event.target.value); }
                 })),
+                el('h3', null, 'Making and lead time'),
+                el(FulfilmentFields, { value: fulfilment, onChange: setFulfilment }),
                 el('p', { className: 'sk-actions' },
                     el('button', { type: 'submit', className: 'button button-primary', disabled: busy },
                         busy ? 'Saving…' : 'Save product')
@@ -177,17 +322,34 @@
                             el('th', null, 'Price'),
                             el('th', null, 'Variants'),
                             el('th', null, 'Available'),
+                            el('th', null, 'Made how'),
                             el('th', null, 'Status')
                         )
                     ),
                     el('tbody', null, props.rows.map(function (row) {
-                        return el('tr', { key: row.uuid },
+                        var stocked = (row.fulfilment_mode || 'stock') === 'stock';
+                        var rows = [el('tr', { key: row.uuid },
                             el('td', null, el('strong', null, row.name)),
                             el('td', null, money(row.price_kobo)),
                             el('td', null, row.variant_count),
-                            el('td', null, row.available + ' pieces'),
+                            el('td', null, stocked ? row.available + ' pieces' : '—'),
+                            el('td', null,
+                                fulfilmentSummary(row), ' ',
+                                el('button', {
+                                    type: 'button', className: 'button-link',
+                                    onClick: function () { setEditing(editing === row.uuid ? null : row.uuid); }
+                                }, editing === row.uuid ? 'Close' : 'Change')),
                             el('td', null, el('span', { className: 'sk-pill' }, row.status))
-                        );
+                        )];
+                        if (editing === row.uuid) {
+                            rows.push(el('tr', { key: row.uuid + '-edit', className: 'sk-edit-row' },
+                                el('td', { colSpan: 6 }, el(FulfilmentEditor, {
+                                    row: row,
+                                    onCancel: function () { setEditing(null); },
+                                    onSaved: function () { setEditing(null); props.onCreated(); }
+                                }))));
+                        }
+                        return rows;
                     }))
                 )
         );
@@ -556,7 +718,153 @@
             : null;
     }
 
+    // D-045: saved body measurements for made-to-order and bespoke pieces.
+    function MeasurementsPanel(props) {
+        var profilesState = useState(null);
+        var profiles = profilesState[0];
+        var setProfiles = profilesState[1];
+
+        var fieldsState = useState({});
+        var fields = fieldsState[0];
+        var setFields = fieldsState[1];
+
+        var draftState = useState(null);
+        var draft = draftState[0];
+        var setDraft = draftState[1];
+
+        var messageState = useState(null);
+        var message = messageState[0];
+        var setMessage = messageState[1];
+
+        var base = root + '/customers/' + props.customer.uuid + '/measurements';
+
+        function load() {
+            return apiFetch({ url: base }).then(function (response) {
+                setProfiles(response.data || []);
+            }).catch(function (failure) {
+                setProfiles([]);
+                setMessage({ tone: 'bad', text: failure.message || 'Could not load measurements.' });
+            });
+        }
+
+        useEffect(function () {
+            load();
+            apiFetch({ url: root + '/measurement-fields' }).then(function (response) {
+                setFields(response.data || {});
+            }).catch(function () {});
+        }, [props.customer.uuid]);
+
+        function edit(profile) {
+            var values = {};
+            Object.keys(profile ? profile.values : {}).forEach(function (key) {
+                values[key] = String(profile.values[key]);
+            });
+            setDraft({
+                id: profile ? profile.id : null,
+                label: profile ? profile.label : 'Main',
+                unit: profile ? profile.unit : 'cm',
+                note: profile && profile.note ? profile.note : '',
+                values: values
+            });
+            setMessage(null);
+        }
+
+        function setDraftKey(key, value) {
+            var next = Object.assign({}, draft);
+            next[key] = value;
+            setDraft(next);
+        }
+
+        function setValue(key, value) {
+            var values = Object.assign({}, draft.values);
+            if (value === '') {
+                delete values[key];
+            } else {
+                values[key] = value;
+            }
+            setDraftKey('values', values);
+        }
+
+        function save(event) {
+            event.preventDefault();
+            var values = {};
+            Object.keys(draft.values).forEach(function (key) {
+                values[key] = Number(draft.values[key]);
+            });
+            apiFetch({
+                url: base,
+                method: 'POST',
+                data: { id: draft.id, label: draft.label, unit: draft.unit, note: draft.note, values: values }
+            }).then(function () {
+                setDraft(null);
+                setMessage({ tone: 'good', text: 'Measurements saved.' });
+                load();
+            }).catch(function (failure) {
+                setMessage({ tone: 'bad', text: failure.message || 'Could not save measurements.' });
+            });
+        }
+
+        function remove(profile) {
+            apiFetch({ url: base + '/' + profile.id, method: 'DELETE' }).then(load).catch(function (failure) {
+                setMessage({ tone: 'bad', text: failure.message || 'Could not delete.' });
+            });
+        }
+
+        function label(key) {
+            return fields[key] || key.replace(/_/g, ' ');
+        }
+
+        return el('div', { className: 'sk-inline-editor' },
+            el('h3', null, 'Measurements for ' + props.customer.name),
+            profiles === null ? el('p', { className: 'sk-help' }, 'Loading…')
+                : profiles.length === 0 && !draft ? el('p', { className: 'sk-empty' }, 'No measurements saved yet.')
+                    : el('div', null, profiles.map(function (profile) {
+                        return el('div', { key: profile.id, className: 'sk-measure-card' },
+                            el('strong', null, profile.label), ' ',
+                            el('span', { className: 'sk-help' }, '(' + profile.unit + ', updated ' + String(profile.updated_at).slice(0, 10) + ')'),
+                            el('p', null, Object.keys(profile.values).map(function (key) {
+                                return label(key) + ' ' + profile.values[key];
+                            }).join(' · ')),
+                            profile.note ? el('p', { className: 'sk-help' }, profile.note) : null,
+                            el('button', { type: 'button', className: 'button button-small', onClick: function () { edit(profile); } }, 'Edit'), ' ',
+                            el('button', { type: 'button', className: 'button button-small sk-danger-button', onClick: function () { remove(profile); } }, 'Delete'));
+                    })),
+            draft ? el('form', { className: 'sk-form', onSubmit: save },
+                el('div', { className: 'sk-form-grid' },
+                    field('Profile name', el('input', {
+                        type: 'text', required: true, value: draft.label, placeholder: 'e.g. Main, Pregnancy, 2027',
+                        onChange: function (event) { setDraftKey('label', event.target.value); }
+                    })),
+                    field('Unit', el('select', {
+                        value: draft.unit,
+                        onChange: function (event) { setDraftKey('unit', event.target.value); }
+                    }, el('option', { value: 'cm' }, 'Centimetres'), el('option', { value: 'in' }, 'Inches')))
+                ),
+                el('div', { className: 'sk-form-grid' }, Object.keys(fields).map(function (key) {
+                    return field(fields[key], el('input', {
+                        key: key, type: 'number', min: '1', step: '0.1',
+                        value: draft.values[key] || '',
+                        onChange: function (event) { setValue(key, event.target.value); }
+                    }));
+                })),
+                field('Notes for the tailor', el('textarea', {
+                    rows: 2, value: draft.note,
+                    onChange: function (event) { setDraftKey('note', event.target.value); }
+                })),
+                el('p', { className: 'sk-actions' },
+                    el('button', { type: 'submit', className: 'button button-primary' }, 'Save measurements'), ' ',
+                    el('button', { type: 'button', className: 'button', onClick: function () { setDraft(null); } }, 'Cancel'))
+            ) : el('p', { className: 'sk-actions' },
+                el('button', { type: 'button', className: 'button', onClick: function () { edit(null); } }, 'Add measurements')),
+            notice(message)
+        );
+    }
+
     function Customers(props) {
+        var measuringState = useState(null);
+        var measuring = measuringState[0];
+        var setMeasuring = measuringState[1];
+
         var searchState = useState('');
         var search = searchState[0];
         var setSearch = searchState[1];
@@ -680,9 +988,14 @@
                         el('th', null, 'Group'), el('th', null, 'Spent'),
                         el('th', null, 'Approval'), el('th', null, ''))),
                     el('tbody', null, shown.map(function (row) {
-                        return el('tr', { key: row.uuid },
+                        var open = measuring === row.uuid;
+                        return [el('tr', { key: row.uuid },
                             el('td', null,
-                                el('strong', null, row.name),
+                                el('strong', null, row.name), ' ',
+                                el('button', {
+                                    type: 'button', className: 'button-link',
+                                    onClick: function () { setMeasuring(open ? null : row.uuid); }
+                                }, open ? 'Hide measurements' : 'Measurements'),
                                 row.business_name ? el('div', { className: 'sk-help' }, row.business_name) : null),
                             el('td', null, row.phone),
                             el('td', null, el('select', {
@@ -708,7 +1021,8 @@
                                         onClick: function () { decide(row, 'reject'); }
                                     }, 'Reject')
                                     : null)
-                        );
+                        ), open ? el('tr', { key: row.uuid + '-measure', className: 'sk-edit-row' },
+                            el('td', { colSpan: 6 }, el(MeasurementsPanel, { customer: row }))) : null];
                     }))
                 )
         );

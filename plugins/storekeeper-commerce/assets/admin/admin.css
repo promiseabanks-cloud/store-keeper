@@ -885,3 +885,24 @@ body.storekeeper-app .sk-root .button.button-primary:focus {
         color: #555;
     }
 }
+
+/* D-045: inline editors for making settings and customer measurements. */
+.sk-edit-row > td {
+    background: #f6f7f7;
+}
+.sk-inline-editor {
+    padding: 8px 4px;
+}
+.sk-inline-editor h3 {
+    margin: 0 0 8px;
+}
+.sk-measure-card {
+    border: 1px solid #dcdcde;
+    border-radius: 6px;
+    background: #fff;
+    padding: 10px 12px;
+    margin: 0 0 10px;
+}
+.sk-measure-card p {
+    margin: 4px 0;
+}

@@ -210,6 +210,19 @@ Merchants register the webhook URL shown in **Payment gateways**:
 | GET | `/alerts` | `view_reports` | `?type=`; open alerts only. |
 | POST | `/alerts/{id}/resolve` | `resolve_alerts` | Body: optional `resolution`. |
 
+## Fulfilment and measurements (shipped, D-045)
+
+| Method | Path | Capability | Notes |
+|---|---|---|---|
+| GET | `/products` | `edit_products` | Rows now include `fulfilment_mode`, `lead_time_min_days`, `lead_time_max_days`, `weekly_capacity`, `measurements`, `size_chart`. `POST /products` accepts the same fields. |
+| PUT | `/products/{uuid}/fulfilment` | `edit_products` | Body: `fulfilment_mode` (`stock`, `made_to_order`, `bespoke`), lead times in days (required for made to order), `weekly_capacity` (made to order, empty for no limit), `measurements` (`none`, `optional`, `required`; not for stock), `size_chart`. Audited; flushes storefront cache. |
+| GET | `/customers/{uuid}/measurements` | `manage_customers` | Saved profiles: `id`, `label`, `unit` (`cm`/`in`), `values`, `note`. |
+| POST | `/customers/{uuid}/measurements` | `manage_customers` | Body: optional `id` (update), `label`, `unit`, `values` (known keys only), `note`. Max 12 profiles. |
+| DELETE | `/customers/{uuid}/measurements/{id}` | `manage_customers` | |
+| GET | `/measurement-fields` | `create_orders` | Key to label map of accepted measurements. |
+
+Cart lines for made-to-order products take `measurements` (same shape as a profile's `unit`/`values`/`note`); a product set to `required` refuses the line without them. Bespoke products cannot go in a cart.
+
 ## POS (§15)
 
 Device-token routes take `Device: <token>` (the `skd_…` value returned once at

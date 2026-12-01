@@ -332,6 +332,8 @@ final class CatalogRepository
         $prefix = $this->db->prefix();
         $sql = sprintf(
             "SELECT p.id, p.uuid, p.name, p.status, p.visibility, p.updated_at,
+                    p.fulfilment_mode, p.lead_time_min_days, p.lead_time_max_days,
+                    p.weekly_capacity, p.measurements, p.size_chart,
                     (SELECT COUNT(*) FROM %svariants v WHERE v.product_id = p.id AND v.status = 'active') AS variant_count,
                     (SELECT COALESCE(SUM(sl.on_hand - sl.reserved), 0)
                        FROM %sstock_levels sl

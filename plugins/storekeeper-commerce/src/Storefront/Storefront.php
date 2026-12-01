@@ -68,6 +68,7 @@ final class Storefront
         // Anything that changes what the shop shows invalidates guest fragments.
         foreach ([
             'catalog/product_created',
+            'catalog/product_updated',
             'stock/received',
             'stock/moved',
             'stock/transfer_received',
