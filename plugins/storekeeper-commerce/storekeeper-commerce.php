@@ -21,6 +21,19 @@ if (!defined('ABSPATH')) {
 $storekeeperAutoload = dirname(__DIR__, 2) . '/vendor/autoload.php';
 if (is_file($storekeeperAutoload)) {
     require_once $storekeeperAutoload;
+} else {
+    // Deployed on its own (single-store install, no Composer vendor/ beside it):
+    // a PSR-4 loader for this plugin's namespace (D-044).
+    spl_autoload_register(static function (string $class): void {
+        $prefix = 'StoreKeeper\\Commerce\\';
+        if (strncmp($class, $prefix, strlen($prefix)) !== 0) {
+            return;
+        }
+        $file = __DIR__ . '/src/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+        if (is_file($file)) {
+            require_once $file;
+        }
+    });
 }
 
 use StoreKeeper\Commerce\Core\Database\Connection;
@@ -43,16 +56,8 @@ register_activation_hook(__FILE__, static function (): void {
 });
 
 add_action('plugins_loaded', static function (): void {
-    if (!is_multisite()) {
-        add_action('admin_notices', static function (): void {
-            echo '<div class="notice notice-error"><p>'
-                . esc_html__('Store Keeper requires WordPress multisite.', 'storekeeper')
-                . '</p></div>';
-        });
-
-        return;
-    }
-
+    // Multisite: one store per subsite. A plain (non-multisite) install is a
+    // single store; network tables then share the site prefix (D-044).
     Plugin::boot();
 });
 

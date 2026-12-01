@@ -35,7 +35,7 @@ final class MigrateCommand
      */
     public function __invoke(array $args, array $assocArgs): void
     {
-        if (empty($assocArgs['network'])) {
+        if (empty($assocArgs['network']) || !is_multisite()) {
             $applied = $this->migrateCurrentSite();
             \WP_CLI::success(sprintf(
                 'Store schema up to date (%d store migration(s), %d network migration(s) applied).',
