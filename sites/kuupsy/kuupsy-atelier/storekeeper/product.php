@@ -60,7 +60,20 @@ foreach ($product['variants'] as $variant) {
     ];
 }
 
-$related = $view->related((int) $product['id'], $product['category_id'] ?? null);
+$related = $view->related((int) $product['id'], $product['category_id'] ?? null, 8);
+if (count($related) < 4) {
+    // Fill the carousel from the rest of the shop when the collection is small.
+    $seen = [(string) $product['url']];
+    foreach ($related as $card) {
+        $seen[] = (string) $card['url'];
+    }
+    foreach ($view->grid('', null, 1, 12)['items'] as $card) {
+        if (!in_array((string) $card['url'], $seen, true) && count($related) < 8) {
+            $related[] = $card;
+            $seen[] = (string) $card['url'];
+        }
+    }
+}
 
 $selectionUrl = static function (string $optionSlug, string $valueSlug) use ($product): string {
     $query = $product['selection'];
@@ -73,57 +86,38 @@ get_header();
 
 $making = $product['fulfilment'] ?? ['mode' => 'stock', 'lead_time' => null, 'measurements' => 'none', 'size_chart' => null];
 $mode = (string) $making['mode'];
-$features = match ($mode) {
-    'bespoke' => [['feather', 'Made for you', 'Cut from your measurements'], ['shield', 'Fitted by the atelier', 'Consultation first'], ['truck', 'Worldwide delivery', 'Nigeria and abroad']],
-    'made_to_order' => [['feather', 'Made to order', 'Cut and sewn for you'], ['shield', 'Secure checkout', 'Card or bank transfer'], ['truck', 'Worldwide delivery', 'Nigeria and abroad']],
-    default => [['feather', 'Ready to wear', 'Ships from the atelier'], ['shield', 'Secure checkout', 'Card or bank transfer'], ['truck', 'Worldwide delivery', 'Nigeria and abroad']],
+$cardFile = dirname((new ReflectionClass(Storefront::class))->getFileName(), 3) . '/templates/storefront/parts/card.php';
+$badge = match ($mode) {
+    'bespoke' => 'Bespoke',
+    'made_to_order' => 'Made to order',
+    default => '',
 };
+$features = [
+    ['feather', $mode === 'stock' ? 'Ready to wear' : ($mode === 'bespoke' ? 'Made for you' : 'Made to order'), $mode === 'stock' ? 'Ships from the atelier' : 'Cut and sewn for you'],
+    ['shield', 'Secure payment', 'Card or bank transfer'],
+    ['truck', 'Worldwide delivery', 'Nigeria and abroad'],
+];
 $icons = [
     'feather' => '<path d="M20 4c-6 0-12 4-12 11v3M20 4c0 6-4 12-11 12H6M8 15 4 20"/>',
-    'shield' => '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.500 7-10V6z"/><path d="m9.500 12 2 2 3.500-4"/>',
-    'truck' => '<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7.500" cy="17.500" r="1.800"/><circle cx="17" cy="17.500" r="1.800"/>',
+    'shield' => '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9.5 12 2 2 3.5-4"/>',
+    'truck' => '<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
 ];
+$stockOk = $product['in_stock'] || $mode === 'bespoke';
 ?>
 
 <div class="kp-pdp">
-    <div class="kp-pdp__wrap<?php echo $related === [] ? ' kp-pdp__wrap--solo' : ''; ?>">
-        <?php if ($related !== []) : ?>
-            <aside class="kp-pdp__rail" aria-label="More in <?php echo esc_attr((string) ($product['category']['name'] ?? 'the collection')); ?>">
-                <p class="kp-pdp__rail-title"><?php echo esc_html((string) ($product['category']['name'] ?? 'More pieces')); ?></p>
-                <ul>
-                    <?php foreach ($related as $card) : ?>
-                        <li>
-                            <a href="<?php echo esc_url($card['url']); ?>">
-                                <span class="kp-pdp__rail-img">
-                                    <?php if (is_array($card['image'])) : ?><img src="<?php echo esc_url($card['image']['src']); ?>" alt="" loading="lazy" decoding="async"><?php endif; ?>
-                                </span>
-                                <span class="kp-pdp__rail-name"><?php echo esc_html($card['name']); ?></span>
-                                <span class="kp-pdp__rail-price"><?php echo esc_html($card['price']['label']); ?></span>
-                            </a>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-            </aside>
-        <?php endif; ?>
-
-        <div class="kp-pdp__main" data-sk-product>
-            <nav class="kp-pdp__crumbs" aria-label="Breadcrumb">
-                <a href="<?php echo esc_url($view->shopUrl()); ?>">Shop</a>
-                <?php if ($product['category'] !== null) : ?>
-                    <span aria-hidden="true">/</span>
-                    <a href="<?php echo esc_url($product['category']['url']); ?>"><?php echo esc_html($product['category']['name']); ?></a>
-                <?php endif; ?>
-            </nav>
-
-            <div class="kp-pdp__stage">
+    <div class="kp-pdp__wrap" data-sk-product>
+        <div class="kp-pdp__top">
+            <div class="kp-pdp__gallery">
                 <figure class="kp-pdp__photo">
+                    <?php if ($badge !== '') : ?><span class="kp-pdp__badge"><?php echo esc_html($badge); ?></span><?php endif; ?>
                     <?php $hero = $product['gallery'][0] ?? null; ?>
                     <?php if ($hero !== null) : ?>
                         <img
                             data-sk-hero
                             src="<?php echo esc_url($hero['src']); ?>"
                             <?php if ($hero['srcset'] !== '') : ?>srcset="<?php echo esc_attr($hero['srcset']); ?>"<?php endif; ?>
-                            sizes="(max-width: 900px) 100vw, 560px"
+                            sizes="(max-width: 900px) 100vw, 640px"
                             alt="<?php echo esc_attr($hero['alt'] !== '' ? $hero['alt'] : $product['name']); ?>"
                             width="<?php echo esc_attr((string) max(1, $hero['width'])); ?>"
                             height="<?php echo esc_attr((string) max(1, $hero['height'])); ?>"
@@ -151,16 +145,21 @@ $icons = [
             </div>
 
             <div class="kp-pdp__info">
-                <h1 class="kp-pdp__title"><?php echo esc_html($product['name']); ?></h1>
+                <nav class="kp-pdp__crumbs" aria-label="Breadcrumb">
+                    <a href="<?php echo esc_url($view->shopUrl()); ?>">Shop</a>
+                    <?php if ($product['category'] !== null) : ?>
+                        <span aria-hidden="true">›</span>
+                        <a href="<?php echo esc_url($product['category']['url']); ?>"><?php echo esc_html($product['category']['name']); ?></a>
+                    <?php endif; ?>
+                </nav>
 
-                <p class="kp-pdp__price">
-                    <span data-sk-price><?php echo esc_html($selectedVariant['price_label'] ?? 'Ask for price'); ?></span>
-                </p>
-                <p class="kp-pdp__stock skf-stock<?php echo $product['in_stock'] || $mode === 'bespoke' ? '' : ' is-out'; ?>" data-sk-stock><?php echo esc_html($selectedVariant['stock_label'] ?? 'Out of stock'); ?></p>
+                <h1 class="kp-pdp__title"><?php echo esc_html($product['name']); ?></h1>
 
                 <?php if ($product['short_description'] !== '') : ?>
                     <p class="kp-pdp__summary"><?php echo esc_html($product['short_description']); ?></p>
                 <?php endif; ?>
+
+                <p class="kp-pdp__price" data-sk-price><?php echo esc_html($selectedVariant['price_label'] ?? 'Ask for price'); ?></p>
 
                 <?php foreach ($product['options'] as $option) : ?>
                     <?php
@@ -174,7 +173,7 @@ $icons = [
                     ?>
                     <div class="skf-option kp-pdp__option" data-sk-option="<?php echo esc_attr($option['slug']); ?>">
                         <div class="skf-option__head">
-                            <span class="skf-option__name"><?php echo esc_html($option['name']); ?></span>
+                            <span class="skf-option__name"><?php echo esc_html($option['name']); ?>:</span>
                             <span class="skf-option__value" data-sk-option-label><?php echo esc_html($label); ?></span>
                         </div>
                         <div class="skf-option__values<?php echo $option['display'] === 'color' ? ' is-color' : ''; ?>">
@@ -197,6 +196,14 @@ $icons = [
                         </div>
                     </div>
                 <?php endforeach; ?>
+
+                <p class="kp-pdp__facts">
+                    <a class="kp-pdp__fact" href="<?php echo esc_url(kp_main_url('/size-guide/')); ?>">
+                        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="8" rx="1"/><path d="M7 8v3M11 8v4M15 8v3M19 8v4"/></svg>
+                        Size guide
+                    </a>
+                    <span class="kp-pdp__fact skf-stock<?php echo $stockOk ? '' : ' is-out'; ?>" data-sk-stock><?php echo esc_html($selectedVariant['stock_label'] ?? 'Out of stock'); ?></span>
+                </p>
 
                 <?php if ($mode === 'bespoke') : ?>
                     <div class="skf-bespoke">
@@ -242,35 +249,82 @@ $icons = [
                             </details>
                         <?php endif; ?>
 
-                        <div class="kp-pdp__buy">
-                            <label class="skf-add__qty" for="skf-add-qty">
-                                <span>Qty</span>
-                                <input id="skf-add-qty" type="number" name="qty" value="1" min="1" max="<?php echo esc_attr((string) max(1, (int) $selectedVariant['available'])); ?>">
-                            </label>
-                            <button type="submit" class="skf-button"><?php echo esc_html((string) apply_filters('storekeeper_add_to_cart_label', 'Add to cart', $product)); ?></button>
+                        <div class="skf-add__qty kp-pdp__qty" data-kp-qty>
+                            <button type="button" data-kp-qty-minus aria-label="Fewer">−</button>
+                            <input id="skf-add-qty" type="number" name="qty" value="1" min="1" max="<?php echo esc_attr((string) max(1, (int) $selectedVariant['available'])); ?>" aria-label="Quantity">
+                            <button type="button" data-kp-qty-plus aria-label="More">+</button>
                         </div>
+                        <button type="submit" class="skf-button"><?php echo esc_html((string) apply_filters('storekeeper_add_to_cart_label', 'Add to cart', $product)); ?></button>
                     </form>
                 <?php elseif ($selectedVariant !== null) : ?>
                     <p class="skf-notice">This option is out of stock. Choose another colour or ask us when it is back.</p>
                 <?php endif; ?>
 
-                <?php if ($product['description'] !== '') : ?>
-                    <details class="kp-pdp__more" open>
-                        <summary>Details</summary>
-                        <div class="skf-product__description"><?php echo wp_kses_post(wpautop($product['description'])); ?></div>
-                    </details>
+                <ul class="kp-pdp__features">
+                    <?php foreach ($features as [$icon, $head, $sub]) : ?>
+                        <li>
+                            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><?php echo $icons[$icon]; // phpcs:ignore WordPress.Security.EscapeOutput ?></svg>
+                            <span><strong><?php echo esc_html($head); ?></strong><small><?php echo esc_html($sub); ?></small></span>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+
+                <?php if ($selectedVariant !== null) : ?>
+                    <dl class="kp-pdp__meta">
+                        <div><dt>SKU</dt><dd><?php echo esc_html($selectedVariant['sku']); ?></dd></div>
+                        <?php if ($product['category'] !== null) : ?>
+                            <div><dt>Collection</dt><dd><a href="<?php echo esc_url($product['category']['url']); ?>"><?php echo esc_html($product['category']['name']); ?></a></dd></div>
+                        <?php endif; ?>
+                    </dl>
                 <?php endif; ?>
             </div>
-
-            <ul class="kp-pdp__features">
-                <?php foreach ($features as [$icon, $head, $sub]) : ?>
-                    <li>
-                        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><?php echo $icons[$icon]; // phpcs:ignore WordPress.Security.EscapeOutput ?></svg>
-                        <span><strong><?php echo esc_html($head); ?></strong><small><?php echo esc_html($sub); ?></small></span>
-                    </li>
-                <?php endforeach; ?>
-            </ul>
         </div>
+
+        <section class="kp-pdp__tabs" data-kp-tabs>
+            <div class="kp-pdp__tablist" role="tablist">
+                <button type="button" role="tab" class="is-active" aria-selected="true" data-kp-tab="desc">Description</button>
+                <button type="button" role="tab" aria-selected="false" data-kp-tab="fit">Size &amp; fit</button>
+                <button type="button" role="tab" aria-selected="false" data-kp-tab="ship">Delivery &amp; returns</button>
+            </div>
+            <div class="kp-pdp__panels">
+                <div role="tabpanel" data-kp-panel="desc">
+                    <?php if ($product['description'] !== '') : ?>
+                        <div class="skf-product__description"><?php echo wp_kses_post(wpautop($product['description'])); ?></div>
+                    <?php else : ?>
+                        <p>Details for this piece are coming soon.</p>
+                    <?php endif; ?>
+                </div>
+                <div role="tabpanel" data-kp-panel="fit" hidden>
+                    <p>
+                        <?php echo $mode === 'stock'
+                            ? 'Choose your size above. If you are between sizes or want a custom fit, the atelier can help.'
+                            : 'This piece is made for you. Enter your measurements above, or we can take them at a fitting.'; ?>
+                    </p>
+                    <p><a href="<?php echo esc_url(kp_main_url('/size-guide/')); ?>">Open the size guide</a></p>
+                </div>
+                <div role="tabpanel" data-kp-panel="ship" hidden>
+                    <p>We deliver across Nigeria and abroad. Delivery cost and time are shown at checkout for your address.</p>
+                    <p><a href="<?php echo esc_url(kp_main_url('/shipping-returns/')); ?>">Read shipping and returns</a></p>
+                </div>
+            </div>
+        </section>
+
+        <?php if ($related !== []) : ?>
+            <section class="kp-pdp__also" data-kp-carousel>
+                <div class="kp-pdp__also-head">
+                    <h2>You might also like</h2>
+                    <div class="kp-pdp__arrows">
+                        <button type="button" data-kp-prev aria-label="Previous"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+                        <button type="button" data-kp-next aria-label="Next"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+                    </div>
+                </div>
+                <div class="kp-pdp__track" data-kp-track>
+                    <?php foreach ($related as $card) : ?>
+                        <?php require $cardFile; ?>
+                    <?php endforeach; ?>
+                </div>
+            </section>
+        <?php endif; ?>
     </div>
 </div>
 

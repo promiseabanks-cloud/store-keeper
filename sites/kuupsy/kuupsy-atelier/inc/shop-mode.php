@@ -116,6 +116,7 @@ add_action('wp_enqueue_scripts', static function (): void {
     $uri = get_template_directory_uri();
 
     wp_enqueue_style('kuupsy-product', $uri . '/assets/css/kuupsy-product.css', ['kuupsy-shop'], (string) filemtime($dir . '/assets/css/kuupsy-product.css'));
+    wp_enqueue_script('kuupsy-product', $uri . '/assets/js/kuupsy-product.js', [], (string) filemtime($dir . '/assets/js/kuupsy-product.js'), true);
 }, 40);
 
 // Bottom tab bar (phones) and the search sheet it opens.
