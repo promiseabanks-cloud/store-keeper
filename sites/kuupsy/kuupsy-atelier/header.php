@@ -51,6 +51,51 @@ $kp_group_current = function ($g) use ($kp_cur) {
 };
 ?>
 
+<?php
+$kp_cats = [];
+if (kp_is_shop() && class_exists('\\StoreKeeper\\Commerce\\Storefront\\Storefront')) {
+    try {
+        $kp_cats = \StoreKeeper\Commerce\Storefront\Storefront::view()->categories();
+    } catch (\Throwable $e) {
+        $kp_cats = [];
+    }
+}
+$kp_bag = kp_is_shop() ? kp_bag_count() : 0;
+?>
+<?php if (kp_is_shop()) : ?>
+<!-- Shop header: wordmark centred, menu left, search and bag right -->
+<header class="kp-shophead" id="masthead" data-island>
+    <div class="kp-shophead__bar">
+        <div class="kp-shophead__left">
+            <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="mobile-menu" aria-label="<?php esc_attr_e('Open menu', 'kuupsy-atelier'); ?>">
+                <span class="nav-toggle-icon" aria-hidden="true"><i></i><i></i></span>
+            </button>
+            <nav class="kp-shophead__nav" aria-label="<?php esc_attr_e('Shop navigation', 'kuupsy-atelier'); ?>">
+                <a href="<?php echo esc_url(kp_shop_url('/')); ?>">Shop</a>
+                <?php foreach (array_slice($kp_cats, 0, 4) as $c) : ?>
+                    <a href="<?php echo esc_url($c['url']); ?>"><?php echo esc_html($c['name']); ?></a>
+                <?php endforeach; ?>
+            </nav>
+        </div>
+        <a class="kp-shophead__logo" href="<?php echo esc_url(kp_shop_url('/')); ?>" aria-label="<?php esc_attr_e('Kuupsy shop', 'kuupsy-atelier'); ?>">
+            <img src="<?php echo esc_url($theme_img . 'Kuupsy-logo-white.png'); ?>" alt="<?php bloginfo('name'); ?>">
+        </a>
+        <div class="kp-shophead__right">
+            <a class="kp-shophead__link" href="<?php echo esc_url(kp_main_url('/')); ?>">Kuupsy</a>
+            <a class="kp-shophead__icon" href="<?php echo esc_url(kp_shop_url('/') . '#search'); ?>" data-kp-search-open aria-label="Search">
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
+            </a>
+            <a class="kp-shophead__icon" href="<?php echo esc_url(kp_shop_url('/account/')); ?>" aria-label="Account">
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.600 4-5.5 7-5.5s5.8 1.9 7 5.5"/></svg>
+            </a>
+            <a class="kp-shophead__icon" href="<?php echo esc_url(kp_shop_url('/cart/')); ?>" aria-label="Bag">
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l1 13H5z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></svg>
+                <?php if ($kp_bag > 0) : ?><span class="kp-shophead__count"><?php echo esc_html((string) $kp_bag); ?></span><?php endif; ?>
+            </a>
+        </div>
+    </div>
+</header>
+<?php else : ?>
 <!-- Dynamic Island header -->
 <header class="site-header" id="masthead">
     <div class="island" data-island>
@@ -90,6 +135,7 @@ $kp_group_current = function ($g) use ($kp_cur) {
         </button>
     </div>
 </header>
+<?php endif; ?>
 
 <!-- Full-screen menu: grows out of the island -->
 <div class="mobile-menu" id="mobile-menu" role="dialog" aria-modal="true" aria-label="<?php esc_attr_e('Site menu', 'kuupsy-atelier'); ?>" inert>

@@ -122,7 +122,7 @@ body.kp-shop .kp-pdp {
     color: var(--kp-gold-deep);
 }
 
-.kp-pdp__stock { margin: 4px 0 0; font-size: 12px; letter-spacing: .04em; color: var(--skf-muted, #66635e); }
+body.kp-shop .kp-pdp .kp-pdp__stock { background: none; padding: 0; border-radius: 0; margin: 4px 0 0; font-size: 12px; letter-spacing: .04em; color: var(--skf-muted, #66635e); }
 .kp-pdp__stock.is-out { color: #a33a2a; }
 
 .kp-pdp__summary { margin: 14px 0 0; max-width: 34ch; font-size: 14px; line-height: 1.6; color: var(--skf-muted, #66635e); }

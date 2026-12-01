@@ -2,6 +2,17 @@
 (function () {
     'use strict';
 
+    // Header turns solid once scrolled, and from the start on pages without a hero.
+    var head = document.querySelector('.kp-shophead');
+    if (head) {
+        var hasHero = !!document.querySelector('.kp-hero');
+        var sync = function () {
+            head.classList.toggle('is-solid', !hasHero || window.scrollY > 40);
+        };
+        sync();
+        window.addEventListener('scroll', sync, { passive: true });
+    }
+
     var sheet = document.getElementById('kp-search');
     if (!sheet) {
         return;
