@@ -45,9 +45,14 @@ final class SettingsController
             return new \WP_Error('validation_failed', 'A gateways object is required.', ['status' => 422]);
         }
 
-        return new \WP_REST_Response(
-            ['data' => $this->gateways->save($body['gateways'], Api::staffActor($request))],
-            200
-        );
+        try {
+            $saved = $this->gateways->save($body['gateways'], Api::staffActor($request));
+        } catch (\RuntimeException $error) {
+            // Missing encryption key and similar setup problems: say so, never
+            // a fatal (the message names the constant, never the secret).
+            return new \WP_Error('setup_required', $error->getMessage(), ['status' => 422]);
+        }
+
+        return new \WP_REST_Response(['data' => $saved], 200);
     }
 }
