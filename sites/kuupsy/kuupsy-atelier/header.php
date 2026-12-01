@@ -71,7 +71,7 @@ $kp_bag = kp_is_shop() ? kp_bag_count() : 0;
                 <span class="nav-toggle-icon" aria-hidden="true"><i></i><i></i></span>
             </button>
             <nav class="kp-shophead__nav" aria-label="<?php esc_attr_e('Shop navigation', 'kuupsy-atelier'); ?>">
-                <a href="<?php echo esc_url(kp_shop_url('/')); ?>">Shop</a>
+                <a href="<?php echo esc_url(kp_shop_url('/')); ?>">All Pieces</a>
                 <?php foreach (array_slice($kp_cats, 0, 4) as $c) : ?>
                     <a href="<?php echo esc_url($c['url']); ?>"><?php echo esc_html($c['name']); ?></a>
                 <?php endforeach; ?>
@@ -81,7 +81,6 @@ $kp_bag = kp_is_shop() ? kp_bag_count() : 0;
             <img src="<?php echo esc_url($theme_img . 'Kuupsy-logo-white.png'); ?>" alt="<?php bloginfo('name'); ?>">
         </a>
         <div class="kp-shophead__right">
-            <a class="kp-shophead__link" href="<?php echo esc_url(kp_main_url('/')); ?>">Kuupsy</a>
             <a class="kp-shophead__icon" href="<?php echo esc_url(kp_shop_url('/') . '#search'); ?>" data-kp-search-open aria-label="Search">
                 <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
             </a>
@@ -144,6 +143,8 @@ $kp_bag = kp_is_shop() ? kp_bag_count() : 0;
             <nav class="mobile-nav" aria-label="<?php esc_attr_e('Mobile Navigation', 'kuupsy-atelier'); ?>">
                 <?php if (!kp_is_shop()) : ?>
                 <a class="mm-shop" href="<?php echo esc_url(kp_shop_url('/')); ?>"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l1 13H5z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></svg>Shop</a>
+                <?php else : ?>
+                <a class="mm-shop mm-home" href="<?php echo esc_url(kp_main_url('/')); ?>"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg>Home</a>
                 <?php endif; ?>
                 <?php $i = 0; foreach ($kp_groups as $g) : ?>
                     <div class="mm-group">
