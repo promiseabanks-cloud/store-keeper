@@ -42,7 +42,7 @@ body.kp-shop .kp-hero {
     position: absolute;
     left: 0;
     right: 0;
-    top: calc(var(--kp-top, 88px) + 4%);
+    top: var(--kp-top, 88px);
     margin: 0;
     text-align: center;
     white-space: nowrap;
@@ -67,10 +67,10 @@ body.kp-shop .kp-hero {
 .kp-hero__figure {
     position: absolute;
     left: 50%;
-    top: calc(var(--kp-top, 88px) + 7%);
-    width: min(52vw, 210px);
+    top: calc(var(--kp-top, 88px) + 14vw + 60px);
+    width: min(48vw, 180px);
     aspect-ratio: 3 / 4;
-    margin-left: calc(min(52vw, 210px) / -2);
+    margin-left: calc(min(48vw, 180px) / -2);
     border-radius: 22px;
     overflow: hidden;
     background: #2b211b;
@@ -107,7 +107,7 @@ body.kp-shop .kp-hero {
     position: absolute;
     left: var(--kp-gutter, 16px);
     right: var(--kp-gutter, 16px);
-    bottom: 76px;
+    bottom: 66px;
     display: grid;
     gap: 6px;
     justify-items: start;
