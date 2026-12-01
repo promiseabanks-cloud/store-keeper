@@ -15,7 +15,7 @@ body.kp-shop .kp-hero {
 .kp-hero__stage {
     position: relative;
     overflow: hidden;
-    height: clamp(560px, 92svh, 820px);
+    height: clamp(520px, calc(100svh - var(--kp-tabbar-h, 64px) - 96px), 820px);
     border-radius: 0 0 28px 28px;
     background:
         radial-gradient(90% 60% at 50% 38%, rgba(255, 238, 214, .22), transparent 70%),
@@ -230,7 +230,7 @@ body.kp-shop .kp-hero {
     position: relative;
     z-index: 5;
     list-style: none;
-    margin: -34px var(--kp-gutter, 16px) 0;
+    margin: 14px var(--kp-gutter, 16px) 0;
     padding: 14px 16px;
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -308,7 +308,7 @@ body.kp-shop .kp-hero ~ .skf-wrap { padding-top: 0; }
     .kp-hero__copy { left: 32px; right: auto; bottom: 96px; max-width: 360px; }
     .kp-hero__ui { right: 32px; bottom: 34px; }
     .kp-hero__bar { left: 32px; right: 32px; }
-    .kp-hero__strip { grid-template-columns: repeat(4, 1fr); margin-inline: 32px; padding: 18px 24px; gap: 0; }
+    .kp-hero__strip { grid-template-columns: repeat(4, 1fr); margin: -34px 32px 0; padding: 18px 24px; gap: 0; }
     .kp-hero__strip li { padding-inline: 18px; border-left: 1px solid rgba(18, 18, 18, .1); }
     .kp-hero__strip li:first-child { border-left: 0; padding-left: 0; }
     .kp-tabs { margin-inline: 0; padding-inline: 0; }
