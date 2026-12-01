@@ -30,7 +30,9 @@ return static function (string $prefix): array {
             updated_at DATETIME(3) NOT NULL,
             PRIMARY KEY (variant_id, location_id),
             KEY location (location_id),
-            CONSTRAINT reserved_nonneg CHECK (reserved >= 0)
+            -- Unnamed on purpose: MySQL 8 check-constraint names are unique per
+            -- database, so a fixed name breaks the second store on a multisite.
+            CHECK (reserved >= 0)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
         "CREATE TABLE IF NOT EXISTS {p}stock_movements (

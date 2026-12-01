@@ -614,7 +614,23 @@ final class Plugin
                 return;
             }
 
-            $applied = (new SchemaMigrator($container->get(Connection::class), self::migrationsRoot()))->migrateAll();
+            // On a multisite the main site's store prefix is the network prefix,
+            // so a store there would share bookkeeping with the platform tables.
+            // Stores live on subsites only (D-047).
+            if (is_multisite() && is_main_site()) {
+                return;
+            }
+
+            // A failed migration must never take the whole site down: it runs on
+            // every request, so an uncaught error here is a site-wide outage.
+            // Log it and try again on the next request instead (D-047).
+            try {
+                $applied = (new SchemaMigrator($container->get(Connection::class), self::migrationsRoot()))->migrateAll();
+            } catch (\Throwable $error) {
+                error_log('[Store Keeper] Migration failed, store left as it was: ' . $error->getMessage());
+
+                return;
+            }
             if ($applied['store'] !== [] || $applied['network'] !== []) {
                 update_option(Brand::SCHEMA_VERSION_OPTION, Installer::schemaVersion());
             }
