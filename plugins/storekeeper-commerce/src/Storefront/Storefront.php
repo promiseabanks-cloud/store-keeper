@@ -134,6 +134,13 @@ final class Storefront
             return $fallback;
         }
 
+        // A theme may carry its own version of any storefront screen:
+        // <theme>/storekeeper/<same file name>.
+        $override = locate_template('storekeeper/' . basename($file));
+        if (is_string($override) && $override !== '') {
+            $file = $override;
+        }
+
         // The account screen is private; a guest starts at sign-in.
         if ($view === 'account' && self::customer() === null) {
             wp_safe_redirect(home_url('/sign-in/'));

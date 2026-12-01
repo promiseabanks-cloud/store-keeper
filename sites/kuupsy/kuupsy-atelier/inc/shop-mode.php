@@ -95,6 +95,18 @@ add_action('wp_enqueue_scripts', static function (): void {
     );
 }, 30);
 
+// The hero slider is on the shop home and collection pages only.
+add_action('wp_enqueue_scripts', static function (): void {
+    if (!in_array((string) get_query_var('sk_view'), ['shop', 'category'], true)) {
+        return;
+    }
+    $dir = get_template_directory();
+    $uri = get_template_directory_uri();
+
+    wp_enqueue_style('kuupsy-hero', $uri . '/assets/css/kuupsy-hero.css', ['kuupsy-shop'], (string) filemtime($dir . '/assets/css/kuupsy-hero.css'));
+    wp_enqueue_script('kuupsy-hero', $uri . '/assets/js/kuupsy-hero.js', [], (string) filemtime($dir . '/assets/js/kuupsy-hero.js'), true);
+}, 40);
+
 // Bottom tab bar (phones) and the search sheet it opens.
 add_action('wp_footer', static function (): void {
     $view = (string) get_query_var('sk_view');
