@@ -219,20 +219,26 @@ final class Storefront
      *
      * @return array{shipping:list<array<string,mixed>>,payment:list<array<string,mixed>>}
      */
-    public static function checkoutOptions(string $state = '', string $lga = ''): array
+    public static function checkoutOptions(string $state = '', string $lga = '', string $country = ''): array
     {
         $checkout = \StoreKeeper\Commerce\Core\Plugin::container()->get(
             \StoreKeeper\Commerce\Checkout\CheckoutService::class
         );
+        $cart = CartSession::cart(false);
+        $currency = $cart === null ? \StoreKeeper\Commerce\Core\Brand::CURRENCY : $checkout->currencyFor($cart);
+        // Fees are quoted on the base-currency cart, then converted (D-046).
+        $base = $cart === null ? null : \StoreKeeper\Commerce\Core\Plugin::container()->get(\StoreKeeper\Commerce\Cart\CartService::class)->summary($cart, self::customer());
 
         return [
-            'shipping' => $checkout->shippingOptions(
+            'shipping' => $checkout->optionsIn($checkout->shippingOptions(
                 $state === '' ? null : $state,
                 $lga === '' ? null : $lga,
                 self::customer(),
-                self::cartSummary()
-            ),
-            'payment' => $checkout->paymentOptions(),
+                $base,
+                $country === '' ? null : $country
+            ), $currency),
+            'payment' => $checkout->paymentOptions($currency),
+            'currency' => $currency,
         ];
     }
 

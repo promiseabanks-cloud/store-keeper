@@ -221,6 +221,11 @@ Merchants register the webhook URL shown in **Payment gateways**:
 | DELETE | `/customers/{uuid}/measurements/{id}` | `manage_customers` | |
 | GET | `/measurement-fields` | `create_orders` | Key to label map of accepted measurements. |
 
+| GET | `/currencies` | `manage_settings` | Base currency first, then each extra currency: `code`, `ngn_per_unit_kobo`, `rounding` (`exact`, `whole`, `tidy`), `is_active`, `gateways` (null = any). Also `supported` and `rounding` lists. (D-046) |
+| PUT | `/currencies/{code}` | `manage_settings` | Body: `ngn_per_unit` (naira, e.g. `1600`) or `ngn_per_unit_kobo`, `rounding`, `is_active`, `gateways` (array of slugs, or null for any). Flushes the storefront cache. |
+
+Shipping zone areas accept `country` (ISO alpha-2, default `NG`); an area with a country and no state covers the whole country. The storefront checkout form takes `country`, and for addresses abroad `line1`, `city`, optional `state` and `postcode`. The cart form action `currency` switches the shopper's currency.
+
 Cart lines for made-to-order products take `measurements` (same shape as a profile's `unit`/`values`/`note`); a product set to `required` refuses the line without them. Bespoke products cannot go in a cart.
 
 ## POS (§15)

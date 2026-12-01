@@ -31,6 +31,8 @@ final class ShippingService
     public const PICKUP = 'pickup';
     public const QUOTE_LATER = 'quote_later';
 
+    public const HOME_COUNTRY = 'NG';
+
     public const TYPES = [self::FLAT, self::WEIGHT_BAND, self::FREE_OVER, self::PICKUP, self::QUOTE_LATER];
 
     public function __construct(
@@ -84,14 +86,21 @@ final class ShippingService
         $areas = [];
 
         foreach (($input['areas'] ?? []) as $area) {
+            $country = self::country($area['country'] ?? null);
             $state = trim((string) ($area['state'] ?? ''));
 
-            if ($state === '') {
+            // In Nigeria an area is a state (optionally one LGA); abroad it may
+            // be a whole country (D-046).
+            if ($state === '' && $country === self::HOME_COUNTRY) {
                 throw new ValidationFailed('Every zone area needs a state.', ['areas' => 'State required.']);
             }
 
             $lga = trim((string) ($area['lga'] ?? ''));
-            $areas[] = ['state' => $state, 'lga' => $lga === '' ? null : $lga];
+            $areas[] = [
+                'country' => $country,
+                'state' => $state === '' ? null : $state,
+                'lga' => $lga === '' || $state === '' ? null : $lga,
+            ];
         }
 
         $sortOrder = isset($input['sort_order'])
@@ -167,12 +176,15 @@ final class ShippingService
      *
      * @return array<string,mixed>|null
      */
-    public function resolveZone(?string $state, ?string $lga): ?array
+    public function resolveZone(?string $state, ?string $lga, ?string $country = null): ?array
     {
         $state = self::normalise($state);
         $lga = self::normalise($lga);
+        $country = self::country($country);
 
-        if ($state === null) {
+        // Inside Nigeria the state decides the zone; abroad the country alone
+        // is enough (D-046).
+        if ($state === null && $country === self::HOME_COUNTRY) {
             return null;
         }
 
@@ -187,7 +199,19 @@ final class ShippingService
             }
 
             foreach ($areas as $area) {
-                if (self::normalise((string) $area['state']) !== $state) {
+                if (self::country($area['country'] ?? null) !== $country) {
+                    continue;
+                }
+
+                $areaState = self::normalise($area['state'] ?? null);
+                if ($areaState === null) {
+                    // A whole-country area.
+                    $zone['areas'] = $areas;
+
+                    return $zone;
+                }
+
+                if ($areaState !== $state) {
                     continue;
                 }
 
@@ -201,7 +225,17 @@ final class ShippingService
             }
         }
 
-        return $fallback;
+        // The catch-all zone is for the home country only: an address abroad
+        // must be covered by a zone the merchant set up for it.
+        return $country === self::HOME_COUNTRY ? $fallback : null;
+    }
+
+    /** ISO 3166 alpha-2, upper case; Nigeria when not given. */
+    public static function country(mixed $value): string
+    {
+        $code = strtoupper(trim((string) ($value ?? '')));
+
+        return preg_match('/^[A-Z]{2}$/', $code) === 1 ? $code : self::HOME_COUNTRY;
     }
 
     /**
@@ -263,8 +297,9 @@ final class ShippingService
         ?int $groupId,
         int $subtotalKobo,
         int $weightGrams,
+        ?string $country = null,
     ): array {
-        $zone = $this->resolveZone($state, $lga);
+        $zone = $this->resolveZone($state, $lga, $country);
         $options = [];
 
         foreach ($this->shipping->methods(true) as $method) {

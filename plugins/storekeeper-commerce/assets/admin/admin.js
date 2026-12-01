@@ -718,6 +718,152 @@
             : null;
     }
 
+    // D-046: currencies shoppers abroad can pay in, at rates the store sets.
+    var ROUNDING_LABELS = {
+        whole: 'Up to the next whole unit ($53.13 → $54)',
+        tidy: 'Up to the next 5 ($53.13 → $55)',
+        exact: 'Exact to the cent'
+    };
+
+    function Currencies(props) {
+        var rowsState = useState(null);
+        var rows = rowsState[0];
+        var setRows = rowsState[1];
+
+        var supportedState = useState({});
+        var supported = supportedState[0];
+        var setSupported = supportedState[1];
+
+        var draftState = useState(null);
+        var draft = draftState[0];
+        var setDraft = draftState[1];
+
+        var messageState = useState(null);
+        var message = messageState[0];
+        var setMessage = messageState[1];
+
+        var gatewaySlugs = (props.gateways || []).map(function (gateway) { return gateway.slug; });
+
+        function load() {
+            return apiFetch({ url: root + '/currencies' }).then(function (response) {
+                setRows(response.data || []);
+                setSupported(response.supported || {});
+            }).catch(function (failure) {
+                setRows([]);
+                setMessage({ tone: 'bad', text: failure.message || 'Could not load currencies.' });
+            });
+        }
+
+        useEffect(function () { load(); }, []);
+
+        function edit(row, code) {
+            setMessage(null);
+            setDraft({
+                code: row ? row.code : code,
+                rate: row ? String(row.ngn_per_unit_kobo / 100) : '',
+                rounding: row ? row.rounding : 'whole',
+                is_active: row ? row.is_active : true,
+                gateways: row && row.gateways ? row.gateways.slice() : null
+            });
+        }
+
+        function toggleGateway(slug) {
+            var current = draft.gateways === null ? gatewaySlugs.slice() : draft.gateways.slice();
+            var at = current.indexOf(slug);
+            if (at === -1) { current.push(slug); } else { current.splice(at, 1); }
+            setDraft(Object.assign({}, draft, { gateways: current }));
+        }
+
+        function save(event) {
+            event.preventDefault();
+            apiFetch({
+                url: root + '/currencies/' + draft.code,
+                method: 'PUT',
+                data: {
+                    ngn_per_unit: draft.rate,
+                    rounding: draft.rounding,
+                    is_active: draft.is_active,
+                    gateways: draft.gateways
+                }
+            }).then(function () {
+                setDraft(null);
+                setMessage({ tone: 'good', text: draft.code + ' saved. Shop prices update straight away.' });
+                load();
+            }).catch(function (failure) {
+                setMessage({ tone: 'bad', text: failure.message || 'Could not save the currency.' });
+            });
+        }
+
+        if (rows === null) {
+            return el('p', { className: 'storekeeper-loading' }, 'Loading currencies…');
+        }
+
+        var configured = rows.map(function (row) { return row.code; });
+        var missing = Object.keys(supported).filter(function (code) { return configured.indexOf(code) === -1; });
+        var draftGateways = draft && draft.gateways === null ? gatewaySlugs : (draft ? draft.gateways : []);
+
+        return el('div', { className: 'sk-panel' },
+            el('h2', null, 'Currencies'),
+            el('p', { className: 'sk-help' },
+                'Prices are kept in naira. Shoppers abroad see them converted at the rate you set here, rounded so they look deliberate. ' +
+                'Each order remembers the rate it was charged at. Bank transfer is only offered in naira.'),
+            el('table', { className: 'widefat striped sk-table' },
+                el('thead', null, el('tr', null,
+                    el('th', null, 'Currency'), el('th', null, 'Rate'), el('th', null, 'Rounding'),
+                    el('th', null, 'Paid through'), el('th', null, 'Status'), el('th', null, ''))),
+                el('tbody', null, rows.map(function (row) {
+                    return el('tr', { key: row.code },
+                        el('td', null, el('strong', null, row.code), ' ', el('span', { className: 'sk-help' }, row.name)),
+                        el('td', null, row.is_base ? 'Base currency' : '₦' + (row.ngn_per_unit_kobo / 100).toLocaleString() + ' = 1 ' + row.code),
+                        el('td', null, row.is_base ? '—' : (ROUNDING_LABELS[row.rounding] || row.rounding)),
+                        el('td', null, row.is_base ? 'All' : (row.gateways === null ? 'Any gateway' : (row.gateways.join(', ') || 'None'))),
+                        el('td', null, el('span', { className: 'sk-pill' + (row.is_active ? ' sk-pill-good' : '') }, row.is_active ? 'on' : 'off')),
+                        el('td', null, row.is_base ? null : el('button', {
+                            type: 'button', className: 'button button-small',
+                            onClick: function () { edit(row); }
+                        }, 'Edit')));
+                }))),
+            missing.length > 0 && !draft ? el('p', { className: 'sk-actions' }, missing.map(function (code) {
+                return el('button', {
+                    key: code, type: 'button', className: 'button', style: { marginRight: '6px' },
+                    onClick: function () { edit(null, code); }
+                }, 'Add ' + code);
+            })) : null,
+            draft ? el('form', { className: 'sk-form sk-inline-editor', onSubmit: save },
+                el('h3', null, (configured.indexOf(draft.code) === -1 ? 'Add ' : 'Edit ') + draft.code),
+                el('div', { className: 'sk-form-grid' },
+                    field('Naira per 1 ' + draft.code, el('input', {
+                        type: 'number', min: '1', step: '0.01', required: true, value: draft.rate, placeholder: '1600',
+                        onChange: function (event) { setDraft(Object.assign({}, draft, { rate: event.target.value })); }
+                    })),
+                    field('Rounding', el('select', {
+                        value: draft.rounding,
+                        onChange: function (event) { setDraft(Object.assign({}, draft, { rounding: event.target.value })); }
+                    }, Object.keys(ROUNDING_LABELS).map(function (key) {
+                        return el('option', { key: key, value: key }, ROUNDING_LABELS[key]);
+                    }))),
+                    field('Offered to shoppers', el('select', {
+                        value: draft.is_active ? '1' : '0',
+                        onChange: function (event) { setDraft(Object.assign({}, draft, { is_active: event.target.value === '1' })); }
+                    }, el('option', { value: '1' }, 'Yes'), el('option', { value: '0' }, 'No')))
+                ),
+                gatewaySlugs.length === 0 ? null : el('p', { className: 'sk-field' },
+                    el('label', null, 'Gateways that can take ' + draft.code),
+                    gatewaySlugs.map(function (slug) {
+                        return el('label', { key: slug, style: { marginRight: '12px', fontWeight: 'normal' } },
+                            el('input', {
+                                type: 'checkbox', checked: draftGateways.indexOf(slug) !== -1,
+                                onChange: function () { toggleGateway(slug); }
+                            }), ' ', slug);
+                    })),
+                el('p', { className: 'sk-actions' },
+                    el('button', { type: 'submit', className: 'button button-primary' }, 'Save'), ' ',
+                    el('button', { type: 'button', className: 'button', onClick: function () { setDraft(null); } }, 'Cancel'))
+            ) : null,
+            notice(message)
+        );
+    }
+
     // D-045: saved body measurements for made-to-order and bespoke pieces.
     function MeasurementsPanel(props) {
         var profilesState = useState(null);
@@ -1456,7 +1602,7 @@
             ['locations', 'Locations', 'Shops and warehouses'],
             ['staff', 'Staff', 'Who works in this store'],
             ['messages', 'Messages', 'Outbox and message templates'],
-            ['settings', 'Gateways', 'Where customers pay you']
+            ['settings', 'Gateways', 'Where customers pay you, and in which currencies']
         ];
         var current = sections.filter(function (section) { return section[0] === tab; })[0] || sections[0];
 
@@ -1605,7 +1751,9 @@
 
             tab === 'settings'
                 ? (gateways
-                    ? el(Gateways, { data: gateways, onSaved: setGateways })
+                    ? el('div', null,
+                        el(Gateways, { data: gateways, onSaved: setGateways }),
+                        el(Currencies, { gateways: gateways.gateways }))
                     : el('p', { className: 'storekeeper-loading' }, 'Loading gateway settings…'))
                 : null,
 

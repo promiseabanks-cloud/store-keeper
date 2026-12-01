@@ -48,7 +48,27 @@ final class CartSession
             return null;
         }
 
-        return self::service()->summary($cart, self::customer());
+        $checkout = \StoreKeeper\Commerce\Core\Plugin::container()->get(\StoreKeeper\Commerce\Checkout\CheckoutService::class);
+
+        // D-046: shown in the shopper's currency, converted exactly as the order will be.
+        return $checkout->present(self::service()->summary($cart, self::customer()), $checkout->currencyFor($cart));
+    }
+
+    /** The currency the shopper sees prices in. */
+    public static function currency(): string
+    {
+        try {
+            $cart = self::cart(false);
+            if ($cart === null) {
+                return \StoreKeeper\Commerce\Core\Brand::CURRENCY;
+            }
+
+            return \StoreKeeper\Commerce\Core\Plugin::container()
+                ->get(\StoreKeeper\Commerce\Checkout\CheckoutService::class)
+                ->currencyFor($cart);
+        } catch (\Throwable) {
+            return \StoreKeeper\Commerce\Core\Brand::CURRENCY;
+        }
     }
 
     public static function count(): int

@@ -95,6 +95,8 @@ final class TestStore
 
     public \StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy $fulfilment;
 
+    public \StoreKeeper\Commerce\Currency\CurrencyService $currencies;
+
     public ShipmentRepository $shipmentRepository;
 
     public ShipmentService $shipments;
@@ -217,7 +219,8 @@ final class TestStore
             $this->clock,
             $this->customerRepository,
             'TEST',
-            $this->fulfilment = new \StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy($db, $this->catalogRepository, $this->inventory, $this->clock)
+            $this->fulfilment = new \StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy($db, $this->catalogRepository, $this->inventory, $this->clock),
+            $this->currencies = new \StoreKeeper\Commerce\Currency\CurrencyService($db, $this->audit, $this->clock)
         );
 
         $this->shippingRepository = new ShippingRepository($db);
@@ -305,7 +308,8 @@ final class TestStore
             $this->flatShippingKobo,
             [],
             null,
-            $this->shipping
+            $this->shipping,
+            $this->currencies
         );
     }
 

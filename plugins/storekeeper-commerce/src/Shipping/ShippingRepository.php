@@ -32,16 +32,16 @@ final class ShippingRepository
         );
     }
 
-    /** @return list<array{state:string,lga:?string}> */
+    /** @return list<array{country:string,state:?string,lga:?string}> */
     public function areas(int $zoneId): array
     {
         return $this->db->select(
-            sprintf('SELECT state, lga FROM %sshipping_zone_areas WHERE zone_id = ? ORDER BY state ASC, lga ASC', $this->db->prefix()),
+            sprintf('SELECT country, state, lga FROM %sshipping_zone_areas WHERE zone_id = ? ORDER BY country ASC, state ASC, lga ASC', $this->db->prefix()),
             [$zoneId]
         );
     }
 
-    /** @param list<array{state:string,lga:?string}> $areas */
+    /** @param list<array{state:?string,lga:?string,country?:string}> $areas */
     public function createZone(string $name, array $areas, int $sortOrder): int
     {
         $zoneId = $this->db->insert($this->db->prefix() . 'shipping_zones', [
@@ -50,16 +50,17 @@ final class ShippingRepository
         ]);
 
         foreach ($areas as $area) {
-            $this->addArea($zoneId, (string) $area['state'], $area['lga']);
+            $this->addArea($zoneId, $area['state'], $area['lga'], $area['country'] ?? 'NG');
         }
 
         return $zoneId;
     }
 
-    public function addArea(int $zoneId, string $state, ?string $lga): void
+    public function addArea(int $zoneId, ?string $state, ?string $lga, string $country = 'NG'): void
     {
         $this->db->insert($this->db->prefix() . 'shipping_zone_areas', [
             'zone_id' => $zoneId,
+            'country' => $country,
             'state' => $state,
             'lga' => $lga,
         ]);

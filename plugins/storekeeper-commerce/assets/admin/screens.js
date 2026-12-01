@@ -894,6 +894,10 @@
             }).filter(function (line) {
                 return line !== '';
             }).map(function (line) {
+                // D-046: a two-letter country code (GB, US) covers that whole country.
+                if (/^[A-Z]{2}$/.test(line)) {
+                    return { country: line, state: null, lga: null };
+                }
                 var parts = line.split('/');
                 return {
                     state: String(parts[0] || '').trim(),
@@ -940,7 +944,7 @@
         return el('div', null,
             el('h2', null, 'Delivery zones'),
             el('p', { className: 'sk-help' },
-                'The first zone whose state (and local government, when given) matches the address wins. A zone with no areas is the catch-all.'),
+                'The first zone whose state (and local government, when given) matches the address wins. A zone with no areas is the Nigerian catch-all. Addresses abroad only see zones that list their country.'),
             notice(message),
 
             zones.length === 0
@@ -952,10 +956,13 @@
                         return el('tr', { key: zone.id },
                             el('td', null, el('strong', null, zone.name)),
                             el('td', null, (zone.areas || []).length === 0
-                                ? el('span', { className: 'sk-pill sk-pill-warning' }, 'whole country')
+                                ? el('span', { className: 'sk-pill sk-pill-warning' }, 'rest of Nigeria')
                                 : (zone.areas || []).map(function (area) {
-                                    return el('span', { key: area.state + '/' + (area.lga || ''), className: 'sk-pill sk-chip-muted' },
-                                        area.state + (area.lga ? ' / ' + area.lga : ''));
+                                    var abroad = area.country && area.country !== 'NG';
+                                    var text = abroad && !area.state
+                                        ? area.country + ' (whole country)'
+                                        : (abroad ? area.country + ': ' : '') + area.state + (area.lga ? ' / ' + area.lga : '');
+                                    return el('span', { key: (area.country || 'NG') + '/' + area.state + '/' + (area.lga || ''), className: 'sk-pill sk-chip-muted' }, text);
                                 })),
                             el('td', null, zone.sort_order));
                     }))
@@ -970,10 +977,10 @@
                         onChange: function (event) { setZoneName(event.target.value); }
                     }))
                 ),
-                field('Areas, one per line: State or State / LGA', el('textarea', {
+                field('Areas, one per line: State, State / LGA, or a country code such as GB', el('textarea', {
                     rows: 3,
                     value: areas,
-                    placeholder: 'Lagos / Lagos Island\nLagos / Eti-Osa\nFCT',
+                    placeholder: 'Lagos / Lagos Island\nLagos / Eti-Osa\nFCT\nGB',
                     onChange: function (event) { setAreas(event.target.value); }
                 })),
                 el('p', { className: 'sk-help' }, 'Leave the areas empty to make this the catch-all zone.'),

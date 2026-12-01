@@ -46,6 +46,8 @@ final class OrderService
         private readonly string $orderPrefix = 'SK',
         // Last and optional (D-045): without it every line reserves stock, as before.
         private readonly ?FulfilmentPolicy $fulfilment = null,
+        // Last and optional (D-046): without it every order is in the base currency.
+        private readonly ?\StoreKeeper\Commerce\Currency\CurrencyService $currencies = null,
     ) {
     }
 
@@ -93,7 +95,14 @@ final class OrderService
         $customer = $this->resolveCustomer($input);
         $group = $this->resolveGroup($input, $customer);
         $locationId = $this->resolveLocation($input);
-        $currency = (string) ($input['currency'] ?? \StoreKeeper\Commerce\Core\Brand::CURRENCY);
+        $currency = strtoupper((string) ($input['currency'] ?? \StoreKeeper\Commerce\Core\Brand::CURRENCY));
+        $fxRate = null;
+        if ($currency !== \StoreKeeper\Commerce\Core\Brand::CURRENCY) {
+            if ($this->currencies === null || !$this->currencies->isActive($currency)) {
+                throw new ValidationFailed(sprintf('Orders cannot be taken in %s.', $currency), ['currency' => 'Not offered.']);
+            }
+            $fxRate = $this->currencies->rate($currency);
+        }
 
         $preparedLines = [];
         $subtotal = 0;
@@ -152,6 +161,7 @@ final class OrderService
             $holdExpiresAt,
             $publicToken,
             $currency,
+            $fxRate,
             $paidNow,
             $paymentMethod,
             $idempotencyKey,
@@ -168,6 +178,7 @@ final class OrderService
                 'customer_group_id' => (int) $group['id'],
                 'location_id' => $locationId,
                 'currency' => $currency,
+                'fx_ngn_per_unit_kobo' => $fxRate,
                 'subtotal_kobo' => $subtotal,
                 'discount_kobo' => $discount,
                 'shipping_kobo' => $shipping,
@@ -645,8 +656,18 @@ final class OrderService
         }
 
         $qtyPieces = $qty * $packPieces;
-        $lineTotal = $unitPrice * $qty;
         $baseAmount = $this->pricing->baseAmount($variantId, $packUnitId, $qty);
+        $listPrice = $baseAmount?->minor() ?? $unitPrice;
+
+        // D-046: resolved prices are in the base currency; a manual price is
+        // already in the order's currency. Convert per unit, then multiply.
+        if ($currency !== \StoreKeeper\Commerce\Core\Brand::CURRENCY && $this->currencies !== null) {
+            if ($source !== PriceSource::MANUAL) {
+                $unitPrice = $this->currencies->convert($unitPrice, $currency);
+            }
+            $listPrice = $baseAmount === null ? $unitPrice : $this->currencies->convert($baseAmount->minor(), $currency);
+        }
+        $lineTotal = $unitPrice * $qty;
 
         $mode = $this->fulfilment === null ? Fulfilment::STOCK : Fulfilment::mode($product);
         $measurements = null;
@@ -669,7 +690,7 @@ final class OrderService
             'qty' => $qty,
             'qty_pieces' => $qtyPieces,
             'unit_price_kobo' => $unitPrice,
-            'list_price_kobo' => $baseAmount?->minor() ?? $unitPrice,
+            'list_price_kobo' => $listPrice,
             'price_source' => $source,
             'line_total_kobo' => $lineTotal,
             'currency' => $currency,

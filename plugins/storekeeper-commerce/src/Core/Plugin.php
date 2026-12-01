@@ -172,7 +172,15 @@ final class Plugin
             $c->get(Clock::class),
             $c->get(CustomerRepository::class),
             (string) get_option(Brand::OPTION_PREFIX . 'order_prefix', 'SK'),
-            $c->get(\StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy::class)
+            $c->get(\StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy::class),
+            $c->get(\StoreKeeper\Commerce\Currency\CurrencyService::class)
+        ));
+
+        // D-046: extra currencies at store-set rates.
+        $container->singleton(\StoreKeeper\Commerce\Currency\CurrencyService::class, static fn (Container $c): \StoreKeeper\Commerce\Currency\CurrencyService => new \StoreKeeper\Commerce\Currency\CurrencyService(
+            $c->get(Connection::class),
+            $c->get(Audit\AuditLogger::class),
+            $c->get(Clock::class)
         ));
 
         $container->singleton(\StoreKeeper\Commerce\Fulfilment\MeasurementService::class, static fn (Container $c): \StoreKeeper\Commerce\Fulfilment\MeasurementService => new \StoreKeeper\Commerce\Fulfilment\MeasurementService(
@@ -305,7 +313,8 @@ final class Plugin
             $c->get(PricingRepository::class),
             $c->get(InventoryService::class),
             $c->get(Connection::class),
-            $c->get(CustomerContext::class)
+            $c->get(CustomerContext::class),
+            $c->get(\StoreKeeper\Commerce\Currency\CurrencyService::class)
         ));
 
         $container->singleton(GatewaySettings::class, static fn (Container $c): GatewaySettings => new GatewaySettings(
@@ -352,7 +361,8 @@ final class Plugin
             (int) get_option(Brand::OPTION_PREFIX . 'flat_shipping_kobo', 0),
             $c->get(GatewayRegistry::class)->configuredSlugs(),
             $c->get(PaymentService::class),
-            $c->get(ShippingService::class)
+            $c->get(ShippingService::class),
+            $c->get(\StoreKeeper\Commerce\Currency\CurrencyService::class)
         ));
 
         // POS (§15.1): a registered device sells at its own location, and every

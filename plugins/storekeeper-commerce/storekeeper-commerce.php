@@ -152,6 +152,10 @@ add_action('plugins_loaded', static function (): void {
             $api
         ))->register();
 
+        (new \StoreKeeper\Commerce\Rest\CurrencyController(
+            $container->get(\StoreKeeper\Commerce\Currency\CurrencyService::class)
+        ))->register();
+
         (new \StoreKeeper\Commerce\Rest\MeasurementsController(
             $container->get(\StoreKeeper\Commerce\Fulfilment\MeasurementService::class),
             $container->get(\StoreKeeper\Commerce\Customers\CustomerService::class)

@@ -62,7 +62,7 @@ get_header();
                             <small><?php echo esc_html((string) $item['variant_title']); ?></small>
                             <small>× <?php echo esc_html((string) $item['qty']); ?></small>
                         </span>
-                        <span><?php echo esc_html(Format::price((int) $item['line_total_kobo'])); ?></span>
+                        <span><?php echo esc_html(Format::price((int) $item['line_total_kobo'], (string) ($order['currency'] ?? 'NGN'))); ?></span>
                     </li>
                 <?php endforeach; ?>
             </ul>
@@ -70,17 +70,17 @@ get_header();
             <dl class="skf-totals">
                 <div>
                     <dt>Subtotal</dt>
-                    <dd><?php echo esc_html(Format::price((int) $order['subtotal_kobo'])); ?></dd>
+                    <dd><?php echo esc_html(Format::price((int) $order['subtotal_kobo'], (string) ($order['currency'] ?? 'NGN'))); ?></dd>
                 </div>
                 <?php if ((int) $order['shipping_kobo'] > 0) : ?>
                     <div>
                         <dt>Delivery</dt>
-                        <dd><?php echo esc_html(Format::price((int) $order['shipping_kobo'])); ?></dd>
+                        <dd><?php echo esc_html(Format::price((int) $order['shipping_kobo'], (string) ($order['currency'] ?? 'NGN'))); ?></dd>
                     </div>
                 <?php endif; ?>
                 <div class="skf-totals__grand">
                     <dt>Total</dt>
-                    <dd><?php echo esc_html(Format::price((int) $order['total_kobo'])); ?></dd>
+                    <dd><?php echo esc_html(Format::price((int) $order['total_kobo'], (string) ($order['currency'] ?? 'NGN'))); ?></dd>
                 </div>
             </dl>
         </section>
@@ -97,7 +97,7 @@ get_header();
                 <p>We are checking your payment. You will hear from us once it clears.</p>
             <?php else : ?>
                 <p>
-                    Pay <strong><?php echo esc_html(Format::price((int) $order['total_kobo'])); ?></strong>
+                    Pay <strong><?php echo esc_html(Format::price((int) $order['total_kobo'], (string) ($order['currency'] ?? 'NGN'))); ?></strong>
                     by bank transfer, using <strong><?php echo esc_html((string) $order['number']); ?></strong>
                     as the reference.
                 </p>

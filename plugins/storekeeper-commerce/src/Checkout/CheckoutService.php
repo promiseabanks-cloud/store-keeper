@@ -7,6 +7,7 @@ namespace StoreKeeper\Commerce\Checkout;
 use StoreKeeper\Commerce\Cart\CartRepository;
 use StoreKeeper\Commerce\Cart\CartService;
 use StoreKeeper\Commerce\Core\Audit\Actor;
+use StoreKeeper\Commerce\Core\Brand;
 use StoreKeeper\Commerce\Core\Exception\ValidationFailed;
 use StoreKeeper\Commerce\Core\Money;
 use StoreKeeper\Commerce\Core\Phone;
@@ -42,7 +43,79 @@ final class CheckoutService
         private readonly array $gatewaySlugs = [],
         private readonly ?PaymentService $payments = null,
         private readonly ?ShippingService $shipping = null,
+        // Last and optional (D-046): without it the store sells in naira only.
+        private readonly ?\StoreKeeper\Commerce\Currency\CurrencyService $currencies = null,
     ) {
+    }
+
+    /**
+     * The currency a cart is shown and charged in: the cart's own choice when
+     * the store still offers it, otherwise the base currency.
+     *
+     * @param array<string,mixed> $cart
+     */
+    public function currencyFor(array $cart): string
+    {
+        $code = strtoupper((string) ($cart['currency'] ?? Brand::CURRENCY));
+        if ($code === Brand::CURRENCY || $this->currencies === null || !$this->currencies->isActive($code)) {
+            return Brand::CURRENCY;
+        }
+
+        return $code;
+    }
+
+    /**
+     * Switch the shopper's cart to another currency the store accepts.
+     *
+     * @param array<string,mixed> $cart
+     */
+    public function setCurrency(array $cart, string $code): string
+    {
+        $code = strtoupper(trim($code));
+        if ($code !== Brand::CURRENCY && ($this->currencies === null || !$this->currencies->isActive($code))) {
+            throw new ValidationFailed('That currency is not available.', ['currency' => 'Not offered.']);
+        }
+
+        $this->carts->update((int) $cart['id'], ['currency' => $code]);
+
+        return $code;
+    }
+
+    /**
+     * A base-currency cart summary restated in the cart's currency.
+     *
+     * @param array<string,mixed> $summary
+     * @return array<string,mixed>
+     */
+    public function present(array $summary, string $currency): array
+    {
+        if ($currency === Brand::CURRENCY || $this->currencies === null) {
+            $summary['currency'] = Brand::CURRENCY;
+
+            return $summary;
+        }
+
+        return $this->currencies->present($summary, $currency);
+    }
+
+    /**
+     * Shipping options with their fees restated in `currency`.
+     *
+     * @param list<array<string,mixed>> $options
+     * @return list<array<string,mixed>>
+     */
+    public function optionsIn(array $options, string $currency): array
+    {
+        if ($currency === Brand::CURRENCY || $this->currencies === null) {
+            return $options;
+        }
+
+        foreach ($options as $index => $option) {
+            $options[$index]['amount_kobo'] = $this->currencies->convert((int) $option['amount_kobo'], $currency);
+            $options[$index]['currency'] = $currency;
+        }
+
+        return $options;
     }
 
     /**
@@ -62,9 +135,15 @@ final class CheckoutService
         ?string $lga = null,
         ?array $customer = null,
         ?array $summary = null,
+        ?string $country = null,
     ): array {
         if ($this->shipping !== null && $this->shipping->hasMethods()) {
-            return $this->zoneShippingOptions($state, $lga, $customer, $summary);
+            return $this->zoneShippingOptions($state, $lga, $customer, $summary, $country);
+        }
+
+        // The legacy pair only covers Nigeria.
+        if (ShippingService::country($country) !== ShippingService::HOME_COUNTRY) {
+            return [];
         }
 
         return $this->legacyShippingOptions();
@@ -103,7 +182,7 @@ final class CheckoutService
      * @param array<string,mixed>|null $summary
      * @return list<array<string,mixed>>
      */
-    private function zoneShippingOptions(?string $state, ?string $lga, ?array $customer, ?array $summary): array
+    private function zoneShippingOptions(?string $state, ?string $lga, ?array $customer, ?array $summary, ?string $country = null): array
     {
         $groupId = $customer !== null && isset($customer['group_id']) ? (int) $customer['group_id'] : null;
 
@@ -117,20 +196,31 @@ final class CheckoutService
             $lga,
             $groupId,
             (int) ($summary['subtotal_kobo'] ?? 0),
-            (int) ($summary['weight_grams'] ?? 0)
+            (int) ($summary['weight_grams'] ?? 0),
+            $country
         );
     }
 
     /** @return list<array{id:string,label:string}> */
-    public function paymentOptions(): array
+    public function paymentOptions(?string $currency = null): array
     {
-        $options = [[
-            'id' => 'bank_transfer',
-            'label' => 'Bank transfer',
-        ]];
+        $currency = strtoupper($currency ?? Brand::CURRENCY);
+        $options = [];
+
+        // Bank transfer goes to the store's naira account.
+        if ($currency === Brand::CURRENCY) {
+            $options[] = ['id' => 'bank_transfer', 'label' => 'Bank transfer'];
+        }
+
+        $allowed = $currency === Brand::CURRENCY || $this->currencies === null
+            ? null
+            : $this->currencies->gatewaysFor($currency);
 
         foreach ($this->gatewaySlugs as $slug) {
-            $options[] = ['id' => $slug, 'label' => ucfirst($slug) . ' (card or transfer)'];
+            if ($allowed !== null && !in_array($slug, $allowed, true)) {
+                continue;
+            }
+            $options[] = ['id' => $slug, 'label' => ucfirst($slug) . ($currency === Brand::CURRENCY ? ' (card or transfer)' : ' (card)')];
         }
 
         return $options;
@@ -187,6 +277,11 @@ final class CheckoutService
             throw new ValidationFailed('Please give us a phone number.', ['phone' => 'Required.']);
         }
 
+        if (ShippingService::country($input['country'] ?? null) !== ShippingService::HOME_COUNTRY
+            && !str_starts_with($phoneInput, '+') && !str_starts_with($phoneInput, '00')) {
+            throw new ValidationFailed('Please include your country code.', ['phone' => 'For example +44 7700 900123.']);
+        }
+
         try {
             $phone = Phone::normalise($phoneInput);
         } catch (\Throwable) {
@@ -195,14 +290,17 @@ final class CheckoutService
 
         $state = $this->clean($input['state'] ?? null);
         $lga = $this->clean($input['lga'] ?? null);
-        $options = $this->shippingOptions($state, $lga, $customer, $summary);
+        $country = ShippingService::country($input['country'] ?? null);
+        $abroad = $country !== ShippingService::HOME_COUNTRY;
+        $currency = $this->currencyFor($cart);
+        $options = $this->optionsIn($this->shippingOptions($state, $lga, $customer, $summary, $country), $currency);
         $shippingId = (string) ($input['shipping'] ?? ($options[0]['id'] ?? 'pickup'));
         $shipping = array_column($options, null, 'id')[$shippingId] ?? null;
 
         if ($shipping === null) {
             throw new ValidationFailed(
                 'Choose how you would like to receive the order.',
-                ['shipping' => $state === null ? 'Enter your state and local government to see delivery prices.' : 'Unsupported for this address.']
+                ['shipping' => $state === null && !$abroad ? 'Enter your state and local government to see delivery prices.' : 'We do not deliver to this address yet.']
             );
         }
 
@@ -228,7 +326,22 @@ final class CheckoutService
             $address['email'] = $email;
         }
 
-        if ($isDelivery) {
+        if ($isDelivery && $abroad) {
+            foreach (['line1' => 'Street address', 'city' => 'Town or city'] as $field => $label) {
+                if (trim((string) ($input[$field] ?? '')) === '') {
+                    throw new ValidationFailed($label . ' is required for delivery.', [$field => 'Required.']);
+                }
+            }
+
+            $address += [
+                'country' => $country,
+                'line1' => trim((string) $input['line1']),
+                'line2' => $this->clean($input['line2'] ?? null),
+                'city' => trim((string) $input['city']),
+                'state' => $state,
+                'postcode' => $this->clean($input['postcode'] ?? null),
+            ];
+        } elseif ($isDelivery) {
             foreach (['line1' => 'Street address', 'lga' => 'Local government', 'state' => 'State'] as $field => $label) {
                 if (trim((string) ($input[$field] ?? '')) === '') {
                     throw new ValidationFailed($label . ' is required for delivery.', [$field => 'Required.']);
@@ -245,8 +358,9 @@ final class CheckoutService
             ];
         }
 
-        $paymentMethod = (string) ($input['payment_method'] ?? 'bank_transfer');
-        if (!in_array($paymentMethod, array_column($this->paymentOptions(), 'id'), true)) {
+        $paymentChoices = array_column($this->paymentOptions($currency), 'id');
+        $paymentMethod = (string) ($input['payment_method'] ?? ($paymentChoices[0] ?? 'bank_transfer'));
+        if (!in_array($paymentMethod, $paymentChoices, true)) {
             throw new ValidationFailed('Choose a payment method.', ['payment_method' => 'Unsupported.']);
         }
 
@@ -277,6 +391,7 @@ final class CheckoutService
             'customer_id' => $customer === null ? null : (int) $customer['id'],
             'lines' => $lines,
             'payment_method' => $paymentMethod,
+            'currency' => $currency,
             'shipping_kobo' => $shipping['amount_kobo'],
             'shipping_method_id' => isset($shipping['method_id']) ? (int) $shipping['method_id'] : null,
             'shipping_address' => $address,

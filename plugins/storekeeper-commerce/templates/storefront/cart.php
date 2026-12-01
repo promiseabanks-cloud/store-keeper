@@ -63,7 +63,7 @@ get_header();
                                 <?php if ($line['unit_price_kobo'] === null) : ?>
                                     Ask the store for a price
                                 <?php else : ?>
-                                    <?php echo esc_html(Format::price($line['unit_price_kobo'])); ?> each
+                                    <?php echo esc_html(Format::price($line['unit_price_kobo'], $summary['currency'])); ?> each
                                 <?php endif; ?>
                             </p>
 
@@ -89,7 +89,7 @@ get_header();
                         </form>
 
                         <div class="skf-cart-line__end">
-                            <p class="skf-cart-line__total"><?php echo esc_html(Format::price($line['line_total_kobo'])); ?></p>
+                            <p class="skf-cart-line__total"><?php echo esc_html(Format::price($line['line_total_kobo'], $summary['currency'])); ?></p>
                             <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
                                 <input type="hidden" name="action" value="storekeeper_cart">
                                 <input type="hidden" name="cart_action" value="remove">
@@ -107,7 +107,7 @@ get_header();
                 <dl class="skf-totals">
                     <div>
                         <dt>Items (<?php echo esc_html((string) $summary['item_count']); ?>)</dt>
-                        <dd><?php echo esc_html(Format::price($summary['subtotal_kobo'])); ?></dd>
+                        <dd><?php echo esc_html(Format::price($summary['subtotal_kobo'], $summary['currency'])); ?></dd>
                     </div>
                     <div>
                         <dt>Delivery</dt>
@@ -115,7 +115,7 @@ get_header();
                     </div>
                     <div class="skf-totals__grand">
                         <dt>Subtotal</dt>
-                        <dd><?php echo esc_html(Format::price($summary['subtotal_kobo'])); ?></dd>
+                        <dd><?php echo esc_html(Format::price($summary['subtotal_kobo'], $summary['currency'])); ?></dd>
                     </div>
                 </dl>
 

@@ -131,7 +131,7 @@ get_header();
                                     <?php if (!empty($option['quoted_later'])) : ?>
                                         Fee confirmed after the order
                                     <?php else : ?>
-                                        <?php echo $option['amount_kobo'] === 0 ? 'Free' : esc_html(Format::price($option['amount_kobo'])); ?>
+                                        <?php echo $option['amount_kobo'] === 0 ? 'Free' : esc_html(Format::price($option['amount_kobo'], $options['currency'])); ?>
                                     <?php endif; ?>
                                     — <?php echo esc_html($option['description']); ?>
                                 </span>
@@ -216,7 +216,7 @@ get_header();
                                 <?php endif; ?>
                                 <small>× <?php echo esc_html((string) $line['qty']); ?></small>
                             </span>
-                            <span><?php echo esc_html(Format::price($line['line_total_kobo'])); ?></span>
+                            <span><?php echo esc_html(Format::price($line['line_total_kobo'], $summary['currency'])); ?></span>
                         </li>
                     <?php endforeach; ?>
                 </ul>
@@ -224,7 +224,7 @@ get_header();
                 <dl class="skf-totals">
                     <div>
                         <dt>Subtotal</dt>
-                        <dd><?php echo esc_html(Format::price($summary['subtotal_kobo'])); ?></dd>
+                        <dd><?php echo esc_html(Format::price($summary['subtotal_kobo'], $summary['currency'])); ?></dd>
                     </div>
                 </dl>
 

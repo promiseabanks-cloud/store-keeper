@@ -30,7 +30,30 @@ final class CatalogView
         private readonly InventoryService $inventory,
         private readonly Connection $db,
         private readonly CustomerContext $customers,
+        // Last and optional (D-046): without it prices are shown in naira.
+        private readonly ?\StoreKeeper\Commerce\Currency\CurrencyService $currencies = null,
     ) {
+    }
+
+    /** The shopper's currency; naira when none is chosen or offered. */
+    public function displayCurrency(): string
+    {
+        return $this->currencies === null ? \StoreKeeper\Commerce\Core\Brand::CURRENCY : CartSession::currency();
+    }
+
+    /** A base-currency amount as the shopper should see it (D-046). */
+    public function priceLabel(int $baseKobo): string
+    {
+        $currency = $this->displayCurrency();
+        if ($currency === \StoreKeeper\Commerce\Core\Brand::CURRENCY || $this->currencies === null) {
+            return Format::price($baseKobo);
+        }
+
+        try {
+            return Format::price($this->currencies->convert($baseKobo, $currency), $currency);
+        } catch (\Throwable) {
+            return Format::price($baseKobo);
+        }
     }
 
     public function shopUrl(string $search = '', int $page = 1): string
@@ -187,7 +210,7 @@ final class CatalogView
                 'sku' => (string) $variant['sku'],
                 'value_ids' => $valueIds,
                 'amount_kobo' => $amountKobo,
-                'price_label' => $amountKobo === null ? 'Ask for price' : Format::price($amountKobo),
+                'price_label' => $amountKobo === null ? 'Ask for price' : $this->priceLabel($amountKobo),
                 'source' => $source,
                 'min_qty' => $minQty,
             ];
@@ -362,7 +385,7 @@ final class CatalogView
     /** Cache key ingredient: the group is what makes two responses differ. */
     public function pricingSignature(): string
     {
-        return 'guest-' . (string) $this->priceListId();
+        return 'guest-' . (string) $this->priceListId() . '-' . $this->displayCurrency();
     }
 
     /**
@@ -432,7 +455,7 @@ final class CatalogView
                 'initials' => $this->initials((string) $row['name']),
                 'price' => [
                     'kobo' => $from,
-                    'label' => $from === null ? 'Ask for price' : Format::price($from),
+                    'label' => $from === null ? 'Ask for price' : $this->priceLabel($from),
                     'is_range' => $to !== null && $from !== null && $to > $from,
                 ],
                 'available' => $available,

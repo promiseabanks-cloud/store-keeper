@@ -40,7 +40,7 @@ final class CartActions
 
         $action = sanitize_key((string) ($_POST['cart_action'] ?? ''));
         $service = Plugin::container()->get(CartService::class);
-        $cart = CartSession::cart($action === 'add');
+        $cart = CartSession::cart($action === 'add' || $action === 'currency');
         $customer = Plugin::container()->get(CustomerContext::class)->current();
 
         try {
@@ -53,6 +53,10 @@ final class CartActions
                     'variant_id' => (int) ($_POST['variant_id'] ?? 0),
                     'qty' => (int) ($_POST['qty'] ?? 1),
                     'pack_unit_id' => (int) ($_POST['pack_unit_id'] ?? 0),
+                    // D-045: made-to-order pieces carry the buyer's measurements.
+                    'measurements' => isset($_POST['measurements']) && is_array($_POST['measurements'])
+                        ? wp_unslash($_POST['measurements'])
+                        : null,
                 ], $customer),
                 'update' => $service->setQty(
                     $cart,
@@ -62,10 +66,20 @@ final class CartActions
                 ),
                 'remove' => $service->remove($cart, (int) ($_POST['line_id'] ?? 0), $customer),
                 'clear' => $service->clear($cart),
+                // D-046: the shopper picks the currency they see and pay in.
+                'currency' => Plugin::container()->get(CheckoutService::class)->setCurrency(
+                    $cart,
+                    sanitize_text_field(wp_unslash((string) ($_POST['currency'] ?? '')))
+                ),
                 default => throw new \StoreKeeper\Commerce\Core\Exception\ValidationFailed('Unknown cart action.'),
             };
         } catch (StoreKeeperException $error) {
             CartSession::flash($error->getMessage());
+        }
+
+        if ($action === 'currency') {
+            $back = wp_get_referer();
+            self::redirect($back !== false ? $back : home_url('/'));
         }
 
         self::redirect(home_url('/cart/'));

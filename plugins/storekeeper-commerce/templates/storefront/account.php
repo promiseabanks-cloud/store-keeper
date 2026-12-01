@@ -86,7 +86,7 @@ get_header();
                         </div>
 
                         <div class="skf-orders__total">
-                            <?php echo esc_html(Format::price((int) $order['total_kobo'])); ?>
+                            <?php echo esc_html(Format::price((int) $order['total_kobo'], (string) ($order['currency'] ?? 'NGN'))); ?>
                         </div>
 
                         <div class="skf-orders__actions">
