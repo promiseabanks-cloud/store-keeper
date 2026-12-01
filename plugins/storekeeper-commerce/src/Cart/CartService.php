@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace StoreKeeper\Commerce\Cart;
 
+use StoreKeeper\Commerce\Fulfilment\Fulfilment;
+use StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy;
+
 use StoreKeeper\Commerce\Catalog\CatalogRepository;
 use StoreKeeper\Commerce\Core\Brand;
 use StoreKeeper\Commerce\Core\Clock;
@@ -32,6 +35,8 @@ final class CartService
         private readonly PricingService $pricing,
         private readonly InventoryService $inventory,
         private readonly Clock $clock,
+        // Last and optional (D-045): without it every product sells from stock, as before.
+        private readonly ?FulfilmentPolicy $fulfilment = null,
     ) {
     }
 
@@ -108,7 +113,7 @@ final class CartService
             $count += (int) $row['qty'];
         }
 
-        $stock = $variantIds === [] ? [] : $this->inventory->availableOnlineMany($variantIds);
+        $stock = $variantIds === [] ? [] : $this->availableMany($variantIds);
 
         foreach ($rows as $row) {
             $line = $this->describeLine($row, $customer, $stock);
@@ -157,6 +162,7 @@ final class CartService
         }
 
         $this->assertSellable($variantId);
+        $measurements = $this->measurementsFor($variantId, $input['measurements'] ?? null);
 
         $existing = $this->carts->line((int) $cart['id'], $variantId, $packUnitId);
         $wanted = $qty + ($existing === null ? 0 : (int) $existing['qty']);
@@ -170,10 +176,15 @@ final class CartService
                 'variant_id' => $variantId,
                 'pack_unit_id' => $packUnitId,
                 'qty' => $qty,
+                'measurements' => $measurements,
                 'added_at' => $now,
             ]);
         } else {
             $this->carts->updateQty((int) $existing['id'], $wanted);
+            if ($measurements !== null) {
+                // One line per variant: the latest measurements given win.
+                $this->carts->updateMeasurements((int) $existing['id'], $measurements);
+            }
         }
 
         $this->carts->update((int) $cart['id'], [
@@ -347,7 +358,7 @@ final class CartService
     /** The largest quantity of a variant/pack the shelf can supply right now. */
     private function fits(int $variantId, int $packUnitId, int $wanted): int
     {
-        $available = $this->inventory->availableOnline($variantId);
+        $available = $this->availableOne($variantId);
 
         if ($packUnitId === 0) {
             return max(0, min($wanted, $available));
@@ -405,12 +416,55 @@ final class CartService
         if ($product === null || (string) $product['status'] !== 'active' || (string) $product['visibility'] === 'hidden') {
             throw new ValidationFailed('That product is no longer available.', ['variant_id' => 'Unavailable.']);
         }
+
+        if ($this->fulfilment !== null && !Fulfilment::canAddToCart($product)) {
+            throw new ValidationFailed('This piece is made bespoke; book a consultation to begin.', ['variant_id' => 'Bespoke.']);
+        }
+    }
+
+    /**
+     * Validate the buyer's measurements for a made-to-order product and return
+     * them as JSON for the cart line, or null when none apply (D-045).
+     */
+    private function measurementsFor(int $variantId, mixed $raw): ?string
+    {
+        if ($this->fulfilment === null) {
+            return null;
+        }
+
+        $product = $this->fulfilment->productForVariant($variantId);
+        $rule = (string) ($product['measurements'] ?? Fulfilment::MEASUREMENTS_NONE);
+        if ($rule === Fulfilment::MEASUREMENTS_NONE) {
+            return null;
+        }
+
+        $clean = Fulfilment::measurements($raw, $rule === Fulfilment::MEASUREMENTS_REQUIRED);
+
+        return $clean === null ? null : json_encode($clean, JSON_THROW_ON_ERROR);
+    }
+
+    private function availableOne(int $variantId): int
+    {
+        return $this->fulfilment === null
+            ? $this->inventory->availableOnline($variantId)
+            : $this->fulfilment->available($variantId);
+    }
+
+    /**
+     * @param list<int> $variantIds
+     * @return array<int,int>
+     */
+    private function availableMany(array $variantIds): array
+    {
+        return $this->fulfilment === null
+            ? $this->inventory->availableOnlineMany($variantIds)
+            : $this->fulfilment->availableMany($variantIds);
     }
 
     private function assertStock(int $variantId, int $packUnitId, int $qty): void
     {
         $pieces = $this->pieces($packUnitId, $qty);
-        $available = $this->inventory->availableOnline($variantId);
+        $available = $this->availableOne($variantId);
 
         if ($pieces > $available) {
             throw new ValidationFailed(
@@ -474,9 +528,30 @@ final class CartService
         $pieceWeight = $variant === null ? 0 : max(0, (int) ($variant['weight_grams'] ?? 0));
         $weightGrams = $error === null ? $pieceWeight * $qty * $piecesPerUnit : 0;
 
+        $mode = Fulfilment::mode($product);
         $available = $stock[$variantId] ?? 0;
         if ($error === null && $qty * $piecesPerUnit > $available) {
-            $error = $available <= 0 ? 'Out of stock' : sprintf('Only %d left', $available);
+            if ($mode === Fulfilment::MADE_TO_ORDER) {
+                $error = $available <= 0
+                    ? 'Fully booked this week'
+                    : sprintf('Only %d more can be made this week', $available);
+            } elseif ($mode === Fulfilment::BESPOKE) {
+                $error = 'Bespoke: book a consultation';
+            } else {
+                $error = $available <= 0 ? 'Out of stock' : sprintf('Only %d left', $available);
+            }
+        }
+
+        $measurements = isset($row['measurements']) && $row['measurements'] !== null && $row['measurements'] !== ''
+            ? json_decode((string) $row['measurements'], true)
+            : null;
+        if (
+            $error === null
+            && $this->fulfilment !== null
+            && ($product['measurements'] ?? Fulfilment::MEASUREMENTS_NONE) === Fulfilment::MEASUREMENTS_REQUIRED
+            && !is_array($measurements)
+        ) {
+            $error = 'Add your measurements';
         }
 
         return [
@@ -494,6 +569,9 @@ final class CartService
             'weight_grams' => $weightGrams,
             'price_source' => $source,
             'available' => $available,
+            'fulfilment_mode' => $mode,
+            'lead_time' => Fulfilment::leadTimeLabel($product),
+            'measurements' => is_array($measurements) ? $measurements : null,
             'error' => $error,
         ];
     }

@@ -237,14 +237,17 @@ final class ShipmentService
                         throw new NotFound('order line', $orderItemId);
                     }
 
-                    $this->inventory->commit(
-                        (int) $line['variant_id'],
-                        (int) $line['location_id'],
-                        $qty,
-                        $actor,
-                        $orderId,
-                        $orderItemId
-                    );
+                    // A made-to-order or bespoke piece was never reserved from stock (D-045).
+                    if (($line['fulfilment_mode'] ?? 'stock') === 'stock') {
+                        $this->inventory->commit(
+                            (int) $line['variant_id'],
+                            (int) $line['location_id'],
+                            $qty,
+                            $actor,
+                            $orderId,
+                            $orderItemId
+                        );
+                    }
 
                     $this->orders->updateItem($orderItemId, [
                         'qty_fulfilled_pieces' => (int) $line['qty_fulfilled_pieces'] + $qty,
@@ -501,7 +504,8 @@ final class ShipmentService
         foreach ($items as $item) {
             $line = $orderLines[(int) $item['order_item_id']] ?? null;
 
-            if ($line === null) {
+            if ($line === null || ($line['fulfilment_mode'] ?? 'stock') !== 'stock') {
+                // A returned made-to-order piece is not shelf stock (D-045).
                 continue;
             }
 

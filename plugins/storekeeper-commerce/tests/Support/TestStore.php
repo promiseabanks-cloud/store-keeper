@@ -93,6 +93,8 @@ final class TestStore
 
     public OrderService $orders;
 
+    public \StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy $fulfilment;
+
     public ShipmentRepository $shipmentRepository;
 
     public ShipmentService $shipments;
@@ -214,7 +216,8 @@ final class TestStore
             $this->audit,
             $this->clock,
             $this->customerRepository,
-            'TEST'
+            'TEST',
+            $this->fulfilment = new \StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy($db, $this->catalogRepository, $this->inventory, $this->clock)
         );
 
         $this->shippingRepository = new ShippingRepository($db);
@@ -238,7 +241,8 @@ final class TestStore
             $this->catalogRepository,
             $this->pricing,
             $this->inventory,
-            $this->clock
+            $this->clock,
+            $this->fulfilment
         );
         $this->registration = new StorefrontRegistration($this->customerRepository, $this->customers);
         $this->account = new StorefrontAccount($this->orderRepository, $this->cart, $this->customerRepository);

@@ -106,6 +106,11 @@ final class CartRepository
         $this->db->update($this->db->prefix() . 'cart_items', ['qty' => $qty], ['id' => $lineId]);
     }
 
+    public function updateMeasurements(int $lineId, ?string $measurements): void
+    {
+        $this->db->update($this->db->prefix() . 'cart_items', ['measurements' => $measurements], ['id' => $lineId]);
+    }
+
     public function deleteLine(int $lineId): void
     {
         $this->db->delete($this->db->prefix() . 'cart_items', ['id' => $lineId]);

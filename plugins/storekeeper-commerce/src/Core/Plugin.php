@@ -171,7 +171,16 @@ final class Plugin
             $c->get(Audit\AuditLogger::class),
             $c->get(Clock::class),
             $c->get(CustomerRepository::class),
-            (string) get_option(Brand::OPTION_PREFIX . 'order_prefix', 'SK')
+            (string) get_option(Brand::OPTION_PREFIX . 'order_prefix', 'SK'),
+            $c->get(\StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy::class)
+        ));
+
+        // Fulfilment modes (D-045): stock, made to order, bespoke.
+        $container->singleton(\StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy::class, static fn (Container $c): \StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy => new \StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy(
+            $c->get(Connection::class),
+            $c->get(CatalogRepository::class),
+            $c->get(InventoryService::class),
+            $c->get(Clock::class)
         ));
 
         // Shipping (§13.3) and parcels (§14.1). Zones decide the fee; a parcel
@@ -326,7 +335,8 @@ final class Plugin
             $c->get(CatalogRepository::class),
             $c->get(PricingService::class),
             $c->get(InventoryService::class),
-            $c->get(Clock::class)
+            $c->get(Clock::class),
+            $c->get(\StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy::class)
         ));
         $container->singleton(CheckoutService::class, static fn (Container $c): CheckoutService => new CheckoutService(
             $c->get(CartRepository::class),

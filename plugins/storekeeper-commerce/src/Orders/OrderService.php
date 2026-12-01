@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace StoreKeeper\Commerce\Orders;
 
+use StoreKeeper\Commerce\Fulfilment\Fulfilment;
+use StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy;
+
 use StoreKeeper\Commerce\Catalog\CatalogRepository;
 use StoreKeeper\Commerce\Core\Audit\Actor;
 use StoreKeeper\Commerce\Core\Audit\AuditLogger;
@@ -41,6 +44,8 @@ final class OrderService
         private readonly Clock $clock,
         private readonly CustomerRepository $customers,
         private readonly string $orderPrefix = 'SK',
+        // Last and optional (D-045): without it every line reserves stock, as before.
+        private readonly ?FulfilmentPolicy $fulfilment = null,
     ) {
     }
 
@@ -98,6 +103,8 @@ final class OrderService
             $subtotal += $prepared['line_total_kobo'];
             $preparedLines[] = $prepared;
         }
+
+        $this->assertProductionCapacity($preparedLines);
 
         $discount = max(0, (int) ($input['discount_kobo'] ?? 0));
         if ($discount > $subtotal) {
@@ -211,10 +218,15 @@ final class OrderService
                     'discount_kobo' => 0,
                     'line_total_kobo' => $line['line_total_kobo'],
                     'location_id' => $lineLocationId,
+                    'fulfilment_mode' => $line['fulfilment_mode'] ?? Fulfilment::STOCK,
+                    'measurements' => $line['measurements'] ?? null,
+                    'ready_by' => $line['ready_by'] ?? null,
                 ]);
                 $itemIds[] = $itemId;
 
-                if ($status === OrderStatus::OPEN || $status === OrderStatus::COMPLETED) {
+                // Made-to-order and bespoke pieces do not exist yet: nothing to reserve (D-045).
+                $usesStock = ($line['fulfilment_mode'] ?? Fulfilment::STOCK) === Fulfilment::STOCK;
+                if ($usesStock && ($status === OrderStatus::OPEN || $status === OrderStatus::COMPLETED)) {
                     if ($handedOver) {
                         $this->inventory->counterSale(
                             $line['variant_id'],
@@ -636,6 +648,15 @@ final class OrderService
         $lineTotal = $unitPrice * $qty;
         $baseAmount = $this->pricing->baseAmount($variantId, $packUnitId, $qty);
 
+        $mode = $this->fulfilment === null ? Fulfilment::STOCK : Fulfilment::mode($product);
+        $measurements = null;
+        if ($mode !== Fulfilment::STOCK && isset($line['measurements'])) {
+            // Shape and range are checked here; whether they are required is the
+            // storefront cart's rule, so staff can take an order before a fitting.
+            $clean = Fulfilment::measurements($line['measurements'], false);
+            $measurements = $clean === null ? null : json_encode($clean, JSON_THROW_ON_ERROR);
+        }
+
         return [
             'variant_id' => $variantId,
             'product_name' => (string) $product['name'],
@@ -652,8 +673,52 @@ final class OrderService
             'price_source' => $source,
             'line_total_kobo' => $lineTotal,
             'currency' => $currency,
-            'location_id' => $this->inventory->findReservationLocation($variantId, $qtyPieces),
+            'location_id' => $mode === Fulfilment::STOCK
+                ? $this->inventory->findReservationLocation($variantId, $qtyPieces)
+                : null,
+            'product_id' => (int) $product['id'],
+            'fulfilment_mode' => $mode,
+            'measurements' => $measurements,
+            'ready_by' => $this->fulfilment?->readyBy($product),
         ];
+    }
+
+    /**
+     * A made-to-order product with a weekly limit refuses an order that would
+     * take it past that limit (D-045). Counted per product across the order.
+     *
+     * @param list<array<string,mixed>> $lines
+     */
+    private function assertProductionCapacity(array $lines): void
+    {
+        if ($this->fulfilment === null) {
+            return;
+        }
+
+        $wanted = [];
+        foreach ($lines as $line) {
+            if (($line['fulfilment_mode'] ?? Fulfilment::STOCK) !== Fulfilment::MADE_TO_ORDER) {
+                continue;
+            }
+            $productId = (int) $line['product_id'];
+            $wanted[$productId] = ($wanted[$productId] ?? 0) + (int) $line['qty_pieces'];
+        }
+
+        foreach ($wanted as $productId => $pieces) {
+            $product = $this->catalog->product($productId);
+            if ($product === null) {
+                continue;
+            }
+            $left = $this->fulfilment->capacityLeft($product);
+            if ($pieces > $left) {
+                throw new ValidationFailed(
+                    $left <= 0
+                        ? sprintf('%s is fully booked for this week.', $product['name'])
+                        : sprintf('Only %d more %s can be made this week.', $left, $product['name']),
+                    ['lines' => 'Over the weekly production limit.']
+                );
+            }
+        }
     }
 
     /**

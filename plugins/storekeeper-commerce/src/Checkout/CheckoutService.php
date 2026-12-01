@@ -264,6 +264,7 @@ final class CheckoutService
                 'variant_id' => $line['variant_id'],
                 'qty' => $line['qty'],
                 'pack_unit_id' => $line['pack_unit_id'],
+                'measurements' => $line['measurements'] ?? null,
             ], static fn ($value): bool => $value !== null);
         }
 

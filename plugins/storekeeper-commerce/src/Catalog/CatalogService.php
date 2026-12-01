@@ -14,6 +14,7 @@ use StoreKeeper\Commerce\Core\Hooks\Hooks;
 use StoreKeeper\Commerce\Core\Money;
 use StoreKeeper\Commerce\Core\Strings;
 use StoreKeeper\Commerce\Core\Uuid;
+use StoreKeeper\Commerce\Fulfilment\Fulfilment;
 use StoreKeeper\Commerce\Inventory\InventoryService;
 use StoreKeeper\Commerce\Pricing\PricingRepository;
 
@@ -60,6 +61,8 @@ final class CatalogService
             : 'active';
         $productLevelPrice = isset($input['price_kobo']) ? (int) $input['price_kobo'] : null;
         $locationId = isset($input['location_id']) ? (int) $input['location_id'] : null;
+        // Stock, made to order or bespoke, with its lead time and limits (D-045).
+        $fulfilment = Fulfilment::productColumns($input);
 
         [$productId, $createdVariants] = $this->db->transaction(function () use (
             $name,
@@ -70,11 +73,12 @@ final class CatalogService
             $productLevelPrice,
             $locationId,
             $actor,
+            $fulfilment,
         ): array {
             $slug = Strings::uniqueSlug($name, fn (string $candidate): bool => $this->catalog->productSlugExists($candidate), 'product');
             $now = $this->clock->nowString();
 
-            $productId = $this->catalog->createProduct([
+            $productId = $this->catalog->createProduct($fulfilment + [
                 'uuid' => Uuid::v4(),
                 'name' => $name,
                 'slug' => $slug,
@@ -274,6 +278,31 @@ final class CatalogService
         }
 
         $this->audit->log($actor, 'product.status_changed', 'product', $productId, ['status' => $product['status']], ['status' => $status]);
+
+        return $this->catalog->product($productId) ?? [];
+    }
+
+    /**
+     * Change how a product is fulfilled: stock, made to order or bespoke, with
+     * its lead time, weekly limit, measurements rule and size chart (D-045).
+     * Orders already placed keep the mode they were sold under.
+     *
+     * @param array<string,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function setFulfilment(int $productId, array $input, Actor $actor): array
+    {
+        $product = $this->catalog->product($productId);
+        if ($product === null) {
+            throw new NotFound('product', $productId);
+        }
+
+        $columns = Fulfilment::productColumns($input);
+        $this->catalog->updateProduct($productId, $columns);
+
+        $before = array_intersect_key($product, $columns);
+        $this->audit->log($actor, 'product.fulfilment_changed', 'product', $productId, $before, $columns);
+        $this->hooks->do('catalog/product_updated', ['product_id' => $productId]);
 
         return $this->catalog->product($productId) ?? [];
     }
