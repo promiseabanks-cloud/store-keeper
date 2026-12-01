@@ -40,4 +40,17 @@
         root.querySelector('[data-kp-prev]').addEventListener('click', function () { move(-1); });
         root.querySelector('[data-kp-next]').addEventListener('click', function () { move(1); });
     });
+
+    // Size guide opens in a dialog on the product page.
+    var dialog = document.querySelector('[data-kp-size-dialog]');
+    if (dialog && typeof dialog.showModal === 'function') {
+        document.querySelectorAll('[data-kp-size-open]').forEach(function (link) {
+            link.addEventListener('click', function (event) {
+                event.preventDefault();
+                dialog.showModal();
+            });
+        });
+        dialog.querySelector('[data-kp-size-close]').addEventListener('click', function () { dialog.close(); });
+        dialog.addEventListener('click', function (event) { if (event.target === dialog) { dialog.close(); } });
+    }
 })();

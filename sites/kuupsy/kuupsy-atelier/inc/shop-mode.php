@@ -8,6 +8,8 @@
 
 defined('ABSPATH') || exit;
 
+require_once __DIR__ . '/size-chart.php';
+
 /** True on the shop subsite. */
 function kp_is_shop(): bool
 {

@@ -198,7 +198,7 @@ $stockOk = $product['in_stock'] || $mode === 'bespoke';
                 <?php endforeach; ?>
 
                 <p class="kp-pdp__facts">
-                    <a class="kp-pdp__fact" href="<?php echo esc_url(kp_main_url('/size-guide/')); ?>">
+                    <a class="kp-pdp__fact" href="<?php echo esc_url(kp_main_url('/size-guide/')); ?>" data-kp-size-open>
                         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="8" rx="1"/><path d="M7 8v3M11 8v4M15 8v3M19 8v4"/></svg>
                         Size guide
                     </a>
@@ -300,7 +300,7 @@ $stockOk = $product['in_stock'] || $mode === 'bespoke';
                             ? 'Choose your size above. If you are between sizes or want a custom fit, the atelier can help.'
                             : 'This piece is made for you. Enter your measurements above, or we can take them at a fitting.'; ?>
                     </p>
-                    <p><a href="<?php echo esc_url(kp_main_url('/size-guide/')); ?>">Open the size guide</a></p>
+                    <?php kp_size_chart_render(); ?>
                 </div>
                 <div role="tabpanel" data-kp-panel="ship" hidden>
                     <p>We deliver across Nigeria and abroad. Delivery cost and time are shown at checkout for your address.</p>
@@ -327,6 +327,14 @@ $stockOk = $product['in_stock'] || $mode === 'bespoke';
         <?php endif; ?>
     </div>
 </div>
+
+<dialog class="kp-size-dialog" data-kp-size-dialog aria-label="Size guide">
+    <div class="kp-size-dialog__head">
+        <h2>Size guide</h2>
+        <button type="button" data-kp-size-close aria-label="Close">×</button>
+    </div>
+    <?php kp_size_chart_render(); ?>
+</dialog>
 
 <script type="application/json" id="skf-product-data">
     <?php
