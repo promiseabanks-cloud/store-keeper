@@ -175,6 +175,12 @@ final class Plugin
             $c->get(\StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy::class)
         ));
 
+        $container->singleton(\StoreKeeper\Commerce\Fulfilment\MeasurementService::class, static fn (Container $c): \StoreKeeper\Commerce\Fulfilment\MeasurementService => new \StoreKeeper\Commerce\Fulfilment\MeasurementService(
+            $c->get(Connection::class),
+            $c->get(Audit\AuditLogger::class),
+            $c->get(Clock::class)
+        ));
+
         // Fulfilment modes (D-045): stock, made to order, bespoke.
         $container->singleton(\StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy::class, static fn (Container $c): \StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy => new \StoreKeeper\Commerce\Fulfilment\FulfilmentPolicy(
             $c->get(Connection::class),

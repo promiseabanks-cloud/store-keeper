@@ -152,6 +152,11 @@ add_action('plugins_loaded', static function (): void {
             $api
         ))->register();
 
+        (new \StoreKeeper\Commerce\Rest\MeasurementsController(
+            $container->get(\StoreKeeper\Commerce\Fulfilment\MeasurementService::class),
+            $container->get(\StoreKeeper\Commerce\Customers\CustomerService::class)
+        ))->register();
+
         (new \StoreKeeper\Commerce\Rest\PricingController(
             $container->get(\StoreKeeper\Commerce\Pricing\PricingService::class),
             $container->get(\StoreKeeper\Commerce\Pricing\PricingRepository::class),

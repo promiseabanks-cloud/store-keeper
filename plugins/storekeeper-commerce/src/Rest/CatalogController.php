@@ -61,6 +61,34 @@ final class CatalogController
                 'permission_callback' => Api::requireCapability(Capabilities::EDIT_PRODUCTS),
             ],
         ]);
+
+        // D-045: stock, made to order or bespoke, with lead time and limits.
+        register_rest_route($namespace, '/products/(?P<uuid>[0-9a-fA-F-]{36})/fulfilment', [
+            'methods' => 'PUT',
+            'callback' => [$this, 'fulfilment'],
+            'permission_callback' => Api::requireCapability(Capabilities::EDIT_PRODUCTS),
+        ]);
+    }
+
+    public function fulfilment(\WP_REST_Request $request): \WP_REST_Response|\WP_Error
+    {
+        $product = $this->catalog->productByUuid((string) $request['uuid']);
+        if ($product === null) {
+            return new \WP_Error('not_found', 'Product not found.', ['status' => 404]);
+        }
+
+        $body = $request->get_json_params();
+        if (!is_array($body)) {
+            return new \WP_Error('validation_failed', 'A JSON body is required.', ['status' => 422]);
+        }
+
+        try {
+            $updated = $this->catalog->setFulfilment((int) $product['id'], $body, Api::staffActor($request));
+
+            return new \WP_REST_Response(['data' => $updated], 200);
+        } catch (StoreKeeperException $error) {
+            return ErrorMapper::toWpError($error);
+        }
     }
 
     public function variants(\WP_REST_Request $request): \WP_REST_Response

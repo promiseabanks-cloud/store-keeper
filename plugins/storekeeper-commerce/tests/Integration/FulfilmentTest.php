@@ -169,6 +169,30 @@ final class FulfilmentTest extends TestCase
         self::assertSame(FulfilmentPolicy::UNLIMITED, $this->store->fulfilment->available((int) $seed['variant']['id']));
     }
 
+    public function testCustomersKeepSavedMeasurementProfiles(): void
+    {
+        $customerId = (int) $this->store->wholesaleCustomer()['id'];
+        $service = new \StoreKeeper\Commerce\Fulfilment\MeasurementService($this->store->db, $this->store->audit, $this->store->clock);
+
+        $saved = $service->save($customerId, ['label' => 'Bridesmaid 2', 'unit' => 'in', 'values' => ['bust' => 36, 'waist' => 29]], $this->store->actor());
+        self::assertSame('Bridesmaid 2', $saved['label']);
+        self::assertSame('in', $saved['unit']);
+        self::assertEquals(['bust' => 36.0, 'waist' => 29.0], $saved['values']);
+
+        $updated = $service->save($customerId, ['id' => $saved['id'], 'label' => 'Bridesmaid 2', 'unit' => 'in', 'values' => ['bust' => 37]], $this->store->actor());
+        self::assertEquals(['bust' => 37.0], $updated['values']);
+        self::assertCount(1, $service->forCustomer($customerId));
+
+        try {
+            $service->save($customerId, ['label' => 'Empty', 'values' => []], $this->store->actor());
+            self::fail('A profile with no measurements is refused');
+        } catch (ValidationFailed) {
+        }
+
+        $service->delete($customerId, (int) $saved['id'], $this->store->actor());
+        self::assertSame([], $service->forCustomer($customerId));
+    }
+
     /** @param array<string,mixed> $overrides */
     private function madeToOrder(array $overrides = []): int
     {
