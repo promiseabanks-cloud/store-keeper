@@ -70,6 +70,26 @@ final class GatewayRegistry
         return $slugs;
     }
 
+    /**
+     * Gateways a shopper may choose at checkout: switched on and holding keys.
+     * Keys alone are not enough; a merchant may save them before going live.
+     *
+     * @return list<string>
+     */
+    public function enabledSlugs(): array
+    {
+        $slugs = [];
+
+        foreach (array_keys(GatewaySettings::GATEWAYS) as $slug) {
+            $config = $this->configs->config($slug);
+            if ($config !== null && $config->enabled && $this->make($config)->isConfigured()) {
+                $slugs[] = $slug;
+            }
+        }
+
+        return $slugs;
+    }
+
     private function make(GatewayConfig $config): GatewayAdapter
     {
         return match ($config->slug) {

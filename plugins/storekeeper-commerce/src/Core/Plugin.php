@@ -360,7 +360,7 @@ final class Plugin
             $c->get(OrderService::class),
             $c->get(CustomerRepository::class),
             (int) get_option(Brand::OPTION_PREFIX . 'flat_shipping_kobo', 0),
-            $c->get(GatewayRegistry::class)->configuredSlugs(),
+            $c->get(GatewayRegistry::class)->enabledSlugs(),
             $c->get(PaymentService::class),
             $c->get(ShippingService::class),
             $c->get(\StoreKeeper\Commerce\Currency\CurrencyService::class)
