@@ -141,7 +141,7 @@ body.kp-shop .kp-pdp .skf-stock.is-out::before { content: '×'; }
 /* Buy */
 body.kp-shop .kp-pdp .skf-add { margin-top: 22px; display: grid; gap: 12px; position: static; background: none; padding: 0; margin-inline: 0; backdrop-filter: none; }
 
-.kp-pdp__qty {
+body.kp-shop .kp-pdp .kp-pdp__qty {
     display: grid;
     grid-template-columns: 52px 1fr 52px;
     align-items: stretch;
