@@ -67,10 +67,10 @@ body.kp-shop .kp-hero {
 .kp-hero__figure {
     position: absolute;
     left: 50%;
-    top: calc(var(--kp-top, 88px) + 16%);
-    width: min(62vw, 340px);
+    top: calc(var(--kp-top, 88px) + 7%);
+    width: min(52vw, 210px);
     aspect-ratio: 3 / 4;
-    margin-left: calc(min(62vw, 340px) / -2);
+    margin-left: calc(min(52vw, 210px) / -2);
     border-radius: 22px;
     overflow: hidden;
     background: #2b211b;
