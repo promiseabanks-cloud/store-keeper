@@ -690,7 +690,7 @@ body.kp-shop .kp-shophead .nav-toggle {
     .kp-shophead__bar { height: 72px; padding-inline: 32px; }
     .kp-shophead__icon { display: grid; }
     .kp-shophead__logo img { height: 26px; }
-    .kp-shophead__nav { display: flex; gap: 28px; }
+    .kp-shophead__nav { display: flex; gap: clamp(14px, 2vw, 28px); white-space: nowrap; }
     .kp-shophead__nav a,
     .kp-shophead__link {
         font-size: 11px;
