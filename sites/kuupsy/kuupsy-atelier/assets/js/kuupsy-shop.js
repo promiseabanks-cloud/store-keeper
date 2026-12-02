@@ -8,7 +8,7 @@
         var hasHero = !!document.querySelector('.kp-hero');
         var sync = function () {
             // Over a hero the bar is light; past it (or with no hero) it turns dark.
-            var hero = document.querySelector('.kp-hero__stage');
+            var hero = document.querySelector('.kp-hero__stage, .kp-pdp-hero__stage');
             var past = hero ? window.scrollY > hero.offsetHeight - 70 : true;
             head.classList.toggle('is-solid', past);
         };

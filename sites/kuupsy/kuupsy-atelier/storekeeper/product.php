@@ -1,9 +1,10 @@
 <?php
 /**
- * Kuupsy product page. Same data and the same data-sk-* hooks as the plugin's
- * product.php (so product.js keeps switching photos and prices); only the
- * layout is the atelier's: a rail of sibling pieces, a large photo on a soft
- * circle, big serif title, gold price, round option chips and a feature strip.
+ * Kuupsy product page, cinematic edition. Same data and the same data-sk-* hooks
+ * as the plugin's product.php (so product.js keeps switching prices and
+ * variants). The layout is the atelier's: a full-bleed hero that slides through
+ * the piece's colours (landscape photos), a strip of colour tiles, then every
+ * photo of the chosen colour beside a sticky buying panel.
  *
  * @var \StoreKeeper\Commerce\Storefront\CatalogView $view
  */
@@ -39,6 +40,8 @@ foreach ($product['photos_by_value'] as $valueId => $images) {
             'src' => $image['src'],
             'srcset' => $image['srcset'],
             'alt' => $image['alt'],
+            'w' => (int) $image['width'],
+            'h' => (int) $image['height'],
         ], $images);
     }
 }
@@ -82,6 +85,55 @@ $selectionUrl = static function (string $optionSlug, string $valueSlug) use ($pr
     return add_query_arg($query, $product['url']);
 };
 
+// The colour option drives photos. Each colour with photos becomes a hero slide.
+$colourOption = null;
+foreach ($product['options'] as $option) {
+    if ($option['is_media']) {
+        $colourOption = $option;
+        break;
+    }
+}
+
+$isLandscape = static fn (array $image): bool => (int) $image['width'] > (int) $image['height'];
+$leadOf = static function (array $images) use ($isLandscape): ?array {
+    foreach ($images as $image) {
+        if ($isLandscape($image)) {
+            return $image;
+        }
+    }
+
+    return $images[0] ?? null;
+};
+
+$slides = [];
+if ($colourOption !== null) {
+    foreach ($colourOption['values'] as $value) {
+        $images = $product['photos_by_value'][$value['id']] ?? [];
+        $lead = $leadOf($images);
+        if ($lead !== null) {
+            $slides[] = ['slug' => $value['slug'], 'name' => $value['value'], 'hex' => $value['color_hex'], 'image' => $lead, 'count' => count($images), 'thumb' => $images[0]];
+        }
+    }
+}
+if ($slides === []) {
+    // No colours: slide through the product's landscape photos, or its first few.
+    $pool = $product['gallery'];
+    $landscape = array_values(array_filter($pool, $isLandscape));
+    foreach (array_slice($landscape !== [] ? $landscape : $pool, 0, $landscape !== [] ? 5 : 3) as $image) {
+        $slides[] = ['slug' => '', 'name' => '', 'hex' => null, 'image' => $image, 'count' => 0, 'thumb' => $image];
+    }
+}
+
+$colourSlug = $colourOption !== null ? (string) ($selection[$colourOption['slug']] ?? '') : '';
+$activeSlide = 0;
+foreach ($slides as $index => $slide) {
+    if ($slide['slug'] !== '' && $slide['slug'] === $colourSlug) {
+        $activeSlide = $index;
+    }
+}
+$colourName = $slides[$activeSlide]['name'] ?? '';
+$hasColours = $colourOption !== null && count(array_filter($slides, static fn (array $slide): bool => $slide['slug'] !== '')) > 0;
+
 get_header();
 
 $making = $product['fulfilment'] ?? ['mode' => 'stock', 'lead_time' => null, 'measurements' => 'none', 'size_chart' => null];
@@ -105,55 +157,121 @@ $icons = [
 $stockOk = $product['in_stock'] || $mode === 'bespoke';
 ?>
 
-<div class="kp-pdp">
-    <div class="kp-pdp__wrap" data-sk-product>
-        <div class="kp-pdp__top">
-            <div class="kp-pdp__gallery">
-                <figure class="kp-pdp__photo">
-                    <?php if ($badge !== '') : ?><span class="kp-pdp__badge"><?php echo esc_html($badge); ?></span><?php endif; ?>
-                    <?php $hero = $product['gallery'][0] ?? null; ?>
-                    <?php if ($hero !== null) : ?>
-                        <img
-                            data-sk-hero
-                            src="<?php echo esc_url($hero['src']); ?>"
-                            <?php if ($hero['srcset'] !== '') : ?>srcset="<?php echo esc_attr($hero['srcset']); ?>"<?php endif; ?>
-                            sizes="(max-width: 900px) 100vw, 640px"
-                            alt="<?php echo esc_attr($hero['alt'] !== '' ? $hero['alt'] : $product['name']); ?>"
-                            width="<?php echo esc_attr((string) max(1, $hero['width'])); ?>"
-                            height="<?php echo esc_attr((string) max(1, $hero['height'])); ?>"
-                            fetchpriority="high"
-                            decoding="async"
-                        />
-                    <?php else : ?>
-                        <span class="kp-pdp__placeholder"><?php echo esc_html(mb_strtoupper(mb_substr($product['name'], 0, 2))); ?></span>
+<div class="kp-pdp" data-sk-product data-kp-colour-option="<?php echo esc_attr($colourOption !== null && $hasColours ? $colourOption['slug'] : ''); ?>">
+
+    <section class="kp-pdp-hero" data-kp-hero aria-roledescription="carousel" aria-label="<?php echo esc_attr($product['name']); ?>">
+        <div class="kp-pdp-hero__stage">
+            <?php foreach ($slides as $index => $slide) : ?>
+                <?php
+                $image = $slide['image'];
+                $portrait = !$isLandscape($image);
+                $alt = $image['alt'] !== '' ? $image['alt'] : trim($product['name'] . ' ' . $slide['name']);
+                ?>
+                <figure class="kp-pdp-hero__slide<?php echo $index === $activeSlide ? ' is-active' : ''; ?><?php echo $portrait ? ' is-portrait' : ''; ?>"
+                    data-kp-slide data-colour="<?php echo esc_attr($slide['slug']); ?>" data-name="<?php echo esc_attr($slide['name']); ?>"
+                    <?php echo $index === $activeSlide ? '' : 'aria-hidden="true"'; ?>>
+                    <?php if ($portrait) : ?>
+                        <img class="kp-pdp-hero__bg" src="<?php echo esc_url($image['src']); ?>" alt="" aria-hidden="true" loading="<?php echo $index === $activeSlide ? 'eager' : 'lazy'; ?>" decoding="async" />
                     <?php endif; ?>
+                    <img
+                        class="kp-pdp-hero__img"
+                        src="<?php echo esc_url($image['src']); ?>"
+                        <?php if ($image['srcset'] !== '') : ?>srcset="<?php echo esc_attr($image['srcset']); ?>" sizes="100vw"<?php endif; ?>
+                        alt="<?php echo esc_attr($alt); ?>"
+                        width="<?php echo esc_attr((string) max(1, $image['width'])); ?>"
+                        height="<?php echo esc_attr((string) max(1, $image['height'])); ?>"
+                        <?php echo $index === $activeSlide ? 'fetchpriority="high"' : 'loading="lazy"'; ?>
+                        decoding="async"
+                    />
                 </figure>
+            <?php endforeach; ?>
+            <?php if ($slides === []) : ?>
+                <div class="kp-pdp-hero__slide is-active is-empty"><span aria-hidden="true"><?php echo esc_html(mb_strtoupper(mb_substr($product['name'], 0, 2))); ?></span></div>
+            <?php endif; ?>
 
-                <?php if (count($product['gallery']) > 1) : ?>
-                    <ul class="kp-pdp__thumbs" data-sk-thumbs>
-                        <?php foreach ($product['gallery'] as $index => $image) : ?>
-                            <li>
-                                <button type="button" class="skf-thumb<?php echo $index === 0 ? ' is-active' : ''; ?>" data-sk-thumb
-                                    data-src="<?php echo esc_url($image['src']); ?>" data-srcset="<?php echo esc_attr($image['srcset']); ?>"
-                                    aria-label="Photo <?php echo esc_attr((string) ($index + 1)); ?>">
-                                    <img src="<?php echo esc_url($image['src']); ?>" alt="" loading="lazy" />
-                                </button>
-                            </li>
-                        <?php endforeach; ?>
-                    </ul>
-                <?php endif; ?>
-            </div>
+            <div class="kp-pdp-hero__shade" aria-hidden="true"></div>
 
-            <div class="kp-pdp__info">
-                <nav class="kp-pdp__crumbs" aria-label="Breadcrumb">
+            <div class="kp-pdp-hero__copy">
+                <nav class="kp-pdp-hero__crumbs" aria-label="Breadcrumb">
                     <a href="<?php echo esc_url($view->shopUrl()); ?>">Shop</a>
                     <?php if ($product['category'] !== null) : ?>
-                        <span aria-hidden="true">›</span>
+                        <span aria-hidden="true">/</span>
                         <a href="<?php echo esc_url($product['category']['url']); ?>"><?php echo esc_html($product['category']['name']); ?></a>
                     <?php endif; ?>
+                    <?php if ($badge !== '') : ?><span class="kp-pdp-hero__badge"><?php echo esc_html($badge); ?></span><?php endif; ?>
                 </nav>
+                <h1 class="kp-pdp-hero__title"><span><?php echo esc_html($product['name']); ?></span></h1>
+                <p class="kp-pdp-hero__colour" data-kp-hero-colour<?php echo $colourName === '' ? ' hidden' : ''; ?>>
+                    <span data-kp-colour-name><?php echo esc_html($colourName); ?></span>
+                    <?php if (count($slides) > 1) : ?><span class="kp-pdp-hero__count"><span data-kp-index>1</span> / <?php echo esc_html((string) count($slides)); ?></span><?php endif; ?>
+                </p>
+            </div>
 
-                <h1 class="kp-pdp__title"><?php echo esc_html($product['name']); ?></h1>
+            <?php if (count($slides) > 1) : ?>
+                <div class="kp-pdp-hero__controls">
+                    <div class="kp-pdp-hero__dots" role="tablist" aria-label="Colours">
+                        <?php foreach ($slides as $index => $slide) : ?>
+                            <button type="button" role="tab" class="kp-pdp-hero__dot<?php echo $index === $activeSlide ? ' is-active' : ''; ?>" data-kp-dot="<?php echo esc_attr((string) $index); ?>"
+                                aria-selected="<?php echo $index === $activeSlide ? 'true' : 'false'; ?>" aria-label="<?php echo esc_attr($slide['name'] !== '' ? $slide['name'] : 'Photo ' . ($index + 1)); ?>"><i></i></button>
+                        <?php endforeach; ?>
+                    </div>
+                    <div class="kp-pdp-hero__arrows">
+                        <button type="button" data-kp-prev-slide aria-label="Previous"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+                        <button type="button" data-kp-next-slide aria-label="Next"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+                    </div>
+                </div>
+            <?php endif; ?>
+
+            <a class="kp-pdp-hero__cue" href="#kp-stage" aria-label="Scroll to the photos"><span></span></a>
+        </div>
+    </section>
+
+    <?php if ($hasColours && count($slides) > 1) : ?>
+        <nav class="kp-pdp-colours" aria-label="Choose a colour" data-kp-reveal>
+            <p class="kp-pdp-colours__label">Colour <span data-kp-colour-name><?php echo esc_html($colourName); ?></span></p>
+            <ul class="kp-pdp-colours__list">
+                <?php foreach ($slides as $index => $slide) : ?>
+                    <li>
+                        <button type="button" class="kp-pdp-colours__tile<?php echo $index === $activeSlide ? ' is-active' : ''; ?>" data-kp-colour="<?php echo esc_attr($slide['slug']); ?>" aria-pressed="<?php echo $index === $activeSlide ? 'true' : 'false'; ?>">
+                            <span class="kp-pdp-colours__thumb">
+                                <img src="<?php echo esc_url($slide['thumb']['src']); ?>" alt="" loading="lazy" decoding="async" />
+                            </span>
+                            <span class="kp-pdp-colours__name"><?php if ($slide['hex'] !== null) : ?><i style="background: <?php echo esc_attr($slide['hex']); ?>"></i><?php endif; ?><?php echo esc_html($slide['name']); ?></span>
+                        </button>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </nav>
+    <?php endif; ?>
+
+    <div class="kp-pdp__wrap">
+        <div class="kp-pdp__stage" id="kp-stage">
+            <section class="kp-gal" data-kp-gallery aria-label="Photos"<?php echo $product['gallery'] === [] ? ' hidden' : ''; ?>>
+                <header class="kp-gal__head">
+                    <h2><?php if ($colourName !== '') : ?>The <span data-kp-colour-name><?php echo esc_html($colourName); ?></span> edit<?php else : ?>Photos<?php endif; ?></h2>
+                    <span class="kp-gal__count" data-kp-count><?php echo esc_html((string) count($product['gallery'])); ?> photos</span>
+                </header>
+                <div class="kp-gal__grid" data-kp-grid>
+                    <?php foreach ($product['gallery'] as $index => $image) : ?>
+                        <figure class="kp-gal__item<?php echo $isLandscape($image) ? ' is-landscape' : ''; ?>" style="--i: <?php echo esc_attr((string) min($index, 8)); ?>">
+                            <button type="button" class="kp-gal__open" data-kp-open="<?php echo esc_attr((string) $index); ?>" aria-label="View photo <?php echo esc_attr((string) ($index + 1)); ?> larger">
+                                <img
+                                    src="<?php echo esc_url($image['src']); ?>"
+                                    <?php if ($image['srcset'] !== '') : ?>srcset="<?php echo esc_attr($image['srcset']); ?>" sizes="(min-width: 1024px) 46vw, 100vw"<?php endif; ?>
+                                    alt="<?php echo esc_attr($image['alt'] !== '' ? $image['alt'] : $product['name']); ?>"
+                                    width="<?php echo esc_attr((string) max(1, $image['width'])); ?>"
+                                    height="<?php echo esc_attr((string) max(1, $image['height'])); ?>"
+                                    loading="<?php echo $index < 2 ? 'eager' : 'lazy'; ?>"
+                                    decoding="async"
+                                />
+                            </button>
+                        </figure>
+                    <?php endforeach; ?>
+                </div>
+            </section>
+
+            <aside class="kp-pdp__info" id="kp-buy" data-kp-reveal>
+                <p class="kp-pdp__title"><?php echo esc_html($product['name']); ?></p>
 
                 <?php if ($product['short_description'] !== '') : ?>
                     <p class="kp-pdp__summary"><?php echo esc_html($product['short_description']); ?></p>
@@ -171,7 +289,7 @@ $stockOk = $product['in_stock'] || $mode === 'bespoke';
                         }
                     }
                     ?>
-                    <div class="skf-option kp-pdp__option" data-sk-option="<?php echo esc_attr($option['slug']); ?>">
+                    <div class="skf-option kp-pdp__option<?php echo $colourOption !== null && $option['slug'] === $colourOption['slug'] ? ' is-colour-group' : ''; ?>" data-sk-option="<?php echo esc_attr($option['slug']); ?>">
                         <div class="skf-option__head">
                             <span class="skf-option__name"><?php echo esc_html($option['name']); ?>:</span>
                             <span class="skf-option__value" data-sk-option-label><?php echo esc_html($label); ?></span>
@@ -277,9 +395,8 @@ $stockOk = $product['in_stock'] || $mode === 'bespoke';
                         <?php endif; ?>
                     </dl>
                 <?php endif; ?>
-            </div>
+            </aside>
         </div>
-
         <section class="kp-pdp__tabs" data-kp-tabs>
             <div class="kp-pdp__tablist" role="tablist">
                 <button type="button" role="tab" class="is-active" aria-selected="true" data-kp-tab="desc">Description</button>
@@ -345,7 +462,12 @@ $stockOk = $product['in_stock'] || $mode === 'bespoke';
             'src' => $image['src'],
             'srcset' => $image['srcset'],
             'alt' => $image['alt'],
+            'w' => (int) $image['width'],
+            'h' => (int) $image['height'],
         ], $product['general_photos']),
+        'colourOption' => $hasColours ? $colourOption['slug'] : '',
+        'colourNames' => array_column(array_filter($slides, static fn (array $slide): bool => $slide['slug'] !== ''), 'name', 'slug'),
+        'productName' => $product['name'],
         'selection' => $selection,
         'labels' => [
             'inStock' => 'In stock',
