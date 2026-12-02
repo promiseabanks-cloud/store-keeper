@@ -79,16 +79,35 @@ final class Menu
                 true
             );
 
+            // Photos and colours: colour detection first, then the screen that uses it.
+            $colour = $base . '/assets/admin/colour-detect.js';
+            $photos = $base . '/assets/admin/photos.js';
+            wp_enqueue_script(
+                'storekeeper-colour',
+                plugins_url('assets/admin/colour-detect.js', $base . '/storekeeper-commerce.php'),
+                [],
+                is_file($colour) ? (string) filemtime($colour) : '0.1.0',
+                true
+            );
+            wp_enqueue_script(
+                'storekeeper-photos',
+                plugins_url('assets/admin/photos.js', $base . '/storekeeper-commerce.php'),
+                ['wp-element', 'wp-api-fetch', 'storekeeper-screens', 'storekeeper-colour'],
+                is_file($photos) ? (string) filemtime($photos) : '0.1.0',
+                true
+            );
+
             wp_enqueue_script(
                 'storekeeper-admin',
                 plugins_url('assets/admin/admin.js', $base . '/storekeeper-commerce.php'),
-                ['wp-element', 'wp-api-fetch', 'storekeeper-screens'],
+                ['wp-element', 'wp-api-fetch', 'storekeeper-screens', 'storekeeper-photos'],
                 is_file($script) ? (string) filemtime($script) : '0.1.0',
                 true
             );
 
             wp_localize_script('storekeeper-admin', 'storekeeperAdmin', [
                 'root' => esc_url_raw(rest_url(Brand::REST_NAMESPACE)),
+                'mediaUrl' => esc_url_raw(rest_url('wp/v2/media')),
                 'nonce' => wp_create_nonce('wp_rest'),
                 'currency' => Brand::CURRENCY,
                 'storeName' => get_bloginfo('name'),

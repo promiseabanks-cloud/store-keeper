@@ -62,12 +62,87 @@ final class CatalogController
             ],
         ]);
 
+        // Photos by colour: the screen sends the whole state and gets it back.
+        register_rest_route($namespace, '/products/(?P<uuid>[0-9a-fA-F-]{36})/photos', [
+            [
+                'methods' => 'GET',
+                'callback' => [$this, 'photos'],
+                'permission_callback' => Api::requireCapability(Capabilities::EDIT_PRODUCTS),
+            ],
+            [
+                'methods' => 'PUT',
+                'callback' => [$this, 'savePhotos'],
+                'permission_callback' => Api::requireCapability(Capabilities::EDIT_PRODUCTS),
+            ],
+        ]);
+
         // D-045: stock, made to order or bespoke, with lead time and limits.
         register_rest_route($namespace, '/products/(?P<uuid>[0-9a-fA-F-]{36})/fulfilment', [
             'methods' => 'PUT',
             'callback' => [$this, 'fulfilment'],
             'permission_callback' => Api::requireCapability(Capabilities::EDIT_PRODUCTS),
         ]);
+    }
+
+    public function photos(\WP_REST_Request $request): \WP_REST_Response|\WP_Error
+    {
+        $product = $this->catalog->productByUuid((string) $request['uuid']);
+        if ($product === null) {
+            return new \WP_Error('not_found', 'Product not found.', ['status' => 404]);
+        }
+
+        try {
+            return new \WP_REST_Response(['data' => $this->withUrls($this->catalog->colourPhotos((int) $product['id']))], 200);
+        } catch (StoreKeeperException $error) {
+            return ErrorMapper::toWpError($error);
+        }
+    }
+
+    public function savePhotos(\WP_REST_Request $request): \WP_REST_Response|\WP_Error
+    {
+        $product = $this->catalog->productByUuid((string) $request['uuid']);
+        if ($product === null) {
+            return new \WP_Error('not_found', 'Product not found.', ['status' => 404]);
+        }
+
+        $body = $request->get_json_params();
+        if (!is_array($body)) {
+            return new \WP_Error('validation_failed', 'A JSON body is required.', ['status' => 422]);
+        }
+
+        try {
+            $saved = $this->catalog->setColourPhotos(
+                (int) $product['id'],
+                is_array($body['groups'] ?? null) ? $body['groups'] : [],
+                is_array($body['general'] ?? null) ? $body['general'] : [],
+                Api::staffActor($request)
+            );
+
+            return new \WP_REST_Response(['data' => $this->withUrls($saved)], 200);
+        } catch (StoreKeeperException $error) {
+            return ErrorMapper::toWpError($error);
+        }
+    }
+
+    /**
+     * @param array<string,mixed> $state
+     * @return array<string,mixed>
+     */
+    private function withUrls(array $state): array
+    {
+        $photo = static function (int $id): array {
+            $thumb = function_exists('wp_get_attachment_image_url') ? wp_get_attachment_image_url($id, 'medium') : false;
+            $full = function_exists('wp_get_attachment_url') ? wp_get_attachment_url($id) : false;
+
+            return ['id' => $id, 'thumb' => (string) ($thumb ?: $full), 'url' => (string) ($full ?: $thumb)];
+        };
+
+        foreach ($state['groups'] as $index => $group) {
+            $state['groups'][$index]['photos'] = array_map($photo, $group['photos']);
+        }
+        $state['general'] = array_map($photo, $state['general']);
+
+        return $state;
     }
 
     public function fulfilment(\WP_REST_Request $request): \WP_REST_Response|\WP_Error

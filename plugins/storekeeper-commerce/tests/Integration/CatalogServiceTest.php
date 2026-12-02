@@ -150,4 +150,82 @@ final class CatalogServiceTest extends TestCase
         self::assertNotEmpty($this->store->catalog->search((string) $product['variant']['sku']));
         self::assertSame([], $this->store->catalog->search('nonexistent-product'));
     }
+    public function testColourPhotosAdoptTheExistingVariantAndAddTheOtherColours(): void
+    {
+        $result = $this->store->catalog->createProduct([
+            'name' => 'Ivory gown',
+            'price_kobo' => 900000,
+            'stock' => 5,
+            'location_id' => $this->locationId,
+        ], $this->store->actor());
+        $productId = (int) $result['product']['id'];
+        $original = $this->store->catalogRepository->variants($productId)[0];
+
+        $saved = $this->store->catalog->setColourPhotos($productId, [
+            ['name' => 'Ivory', 'hex' => '#F2EBDD', 'photos' => [101, 102, 103]],
+            ['name' => 'Emerald', 'hex' => '#0B6B4D', 'photos' => [201, 202]],
+            ['name' => 'Rose', 'hex' => '#C98A8A', 'photos' => [301]],
+        ], [900], $this->store->actor());
+
+        self::assertSame(2, $saved['new_variants']);
+        self::assertSame(0, $saved['archived_variants']);
+        self::assertSame(5, $saved['on_hand'], 'Stock stays on the variant that existed before colours');
+        self::assertSame(['Ivory', 'Emerald', 'Rose'], array_column($saved['groups'], 'name'));
+        self::assertSame([101, 102, 103], $saved['groups'][0]['photos']);
+        self::assertSame([900], $saved['general']);
+
+        $variants = $this->store->catalogRepository->variants($productId);
+        self::assertCount(3, $variants);
+        self::assertSame((int) $original['id'], (int) $variants[0]['id']);
+        self::assertSame('Ivory', $variants[0]['title']);
+
+        $base = $this->store->pricingRepository->basePriceList();
+        foreach ($variants as $variant) {
+            $tier = $this->store->pricingRepository->bestTier((int) $base['id'], (int) $variant['id'], null, 1);
+            self::assertSame(900000, (int) $tier['amount_kobo'], $variant['title'] . ' keeps the product price');
+        }
+
+        $options = $this->store->catalogRepository->productOptions($productId);
+        self::assertCount(1, $options);
+        self::assertSame(1, (int) $options[0]['is_media_option']);
+    }
+
+    public function testColourPhotosMultiplyWithSizesAndArchiveRemovedColours(): void
+    {
+        $result = $this->store->catalog->createProduct([
+            'name' => 'Wrap dress',
+            'price_kobo' => 500000,
+            'options' => [['name' => 'Size', 'display' => 'label', 'values' => [['value' => 'S'], ['value' => 'M']]]],
+        ], $this->store->actor());
+        $productId = (int) $result['product']['id'];
+
+        $first = $this->store->catalog->setColourPhotos($productId, [
+            ['name' => 'Red', 'photos' => [1, 2]],
+            ['name' => 'Blue', 'photos' => [3]],
+        ], [], $this->store->actor());
+        self::assertSame(2, $first['new_variants']);
+        $variants = $this->store->catalogRepository->variants($productId);
+        self::assertCount(4, $variants);
+        $titles = array_column($variants, 'title');
+        self::assertCount(2, array_filter($titles, static fn (string $t): bool => str_contains($t, 'Red')));
+        self::assertCount(2, array_filter($titles, static fn (string $t): bool => str_contains($t, 'Blue')));
+        self::assertCount(2, array_filter($titles, static fn (string $t): bool => str_contains($t, 'M')));
+
+        $second = $this->store->catalog->setColourPhotos($productId, [
+            ['name' => 'Red', 'photos' => [2, 1]],
+        ], [3], $this->store->actor());
+        self::assertSame(2, $second['archived_variants']);
+        self::assertSame(0, $second['new_variants']);
+        self::assertCount(2, $this->store->catalogRepository->variants($productId));
+        self::assertSame([2, 1], $second['groups'][0]['photos'], 'Photo order is kept');
+        self::assertSame([3], $second['general']);
+    }
+
+    public function testColourNamesAreRequiredWhenPhotosAreGiven(): void
+    {
+        $result = $this->store->catalog->createProduct(['name' => 'Plain top', 'price_kobo' => 100000], $this->store->actor());
+
+        $this->expectException(\StoreKeeper\Commerce\Core\Exception\ValidationFailed::class);
+        $this->store->catalog->setColourPhotos((int) $result['product']['id'], [['name' => ' ', 'photos' => [5]]], [], $this->store->actor());
+    }
 }

@@ -250,6 +250,36 @@ final class CatalogRepository
         ]);
     }
 
+    /** Replace-all photo saves start from a clean slate (the screen sends the full state). */
+    public function deleteMedia(int $productId): void
+    {
+        $this->db->delete($this->db->prefix() . 'product_media', ['product_id' => $productId]);
+    }
+
+    /** @param array<string,mixed> $data */
+    public function updateOptionValue(int $optionValueId, array $data): void
+    {
+        $this->db->update($this->db->prefix() . 'option_values', $data, ['id' => $optionValueId]);
+    }
+
+    /** Units on hand across the product's active variants (all locations). */
+    public function onHand(int $productId): int
+    {
+        $prefix = $this->db->prefix();
+
+        return (int) $this->db->scalar(
+            sprintf(
+                "SELECT COALESCE(SUM(sl.on_hand), 0)
+                   FROM %sstock_levels sl
+                   JOIN %svariants v ON v.id = sl.variant_id
+                  WHERE v.product_id = ? AND v.status = 'active'",
+                $prefix,
+                $prefix
+            ),
+            [$productId]
+        );
+    }
+
     /** @return list<array<string,mixed>> */
     public function media(int $productId): array
     {

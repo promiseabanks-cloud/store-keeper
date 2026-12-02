@@ -257,6 +257,334 @@ final class CatalogService
         return ['id' => $mediaId, 'option_value_id' => $optionValueId, 'attachment_id' => $attachmentId];
     }
 
+    /**
+     * What the photo and colour screen shows: the product's colours, each with
+     * its photos in order, plus the photos that belong to no colour.
+     *
+     * @return array{option_id:int|null,groups:list<array{value_id:int,name:string,hex:?string,photos:list<int>}>,general:list<int>,on_hand:int}
+     */
+    public function colourPhotos(int $productId): array
+    {
+        if ($this->catalog->product($productId) === null) {
+            throw new NotFound('product', $productId);
+        }
+
+        $option = $this->mediaOption($productId);
+        $byValue = [];
+        $general = [];
+        foreach ($this->catalog->media($productId) as $row) {
+            if ($row['option_value_id'] === null) {
+                $general[] = (int) $row['attachment_id'];
+                continue;
+            }
+            $byValue[(int) $row['option_value_id']][] = (int) $row['attachment_id'];
+        }
+
+        $groups = [];
+        if ($option !== null) {
+            $inUse = $this->valueIdsInUse($productId);
+            foreach ($this->catalog->optionValues((int) $option['id']) as $value) {
+                $valueId = (int) $value['id'];
+                if (!isset($inUse[$valueId]) && !isset($byValue[$valueId])) {
+                    continue;
+                }
+                $groups[] = [
+                    'value_id' => $valueId,
+                    'name' => (string) $value['value'],
+                    'hex' => $value['color_hex'] !== null ? (string) $value['color_hex'] : null,
+                    'photos' => $byValue[$valueId] ?? [],
+                ];
+            }
+        }
+
+        return [
+            'option_id' => $option === null ? null : (int) $option['id'],
+            'groups' => $groups,
+            'general' => $general,
+            'on_hand' => $this->catalog->onHand($productId),
+        ];
+    }
+
+    /**
+     * Save the photos of a product by colour (the "Photos and colours" screen).
+     * Colours become the product's media option, so the shop swaps the whole
+     * gallery when a customer picks one. Every colour gets a variant for each
+     * combination with the product's other options; variants that lose their
+     * colour are archived (never deleted), and a product that had no colours
+     * keeps its stock, SKU and price on its first colour.
+     *
+     * @param list<array{name?:mixed,hex?:mixed,photos?:mixed}> $groups
+     * @param list<mixed> $general photos that belong to no colour
+     * @return array{option_id:int|null,groups:list<array<string,mixed>>,general:list<int>,on_hand:int,new_variants:int,archived_variants:int}
+     */
+    public function setColourPhotos(int $productId, array $groups, array $general, Actor $actor): array
+    {
+        $product = $this->catalog->product($productId);
+        if ($product === null) {
+            throw new NotFound('product', $productId);
+        }
+
+        $seen = [];
+        $clean = [];
+        foreach ($groups as $group) {
+            if (!is_array($group)) {
+                continue;
+            }
+            $name = trim((string) preg_replace('/\s+/', ' ', (string) ($group['name'] ?? '')));
+            $name = function_exists('mb_substr') ? mb_substr($name, 0, 60) : substr($name, 0, 60);
+            $photos = $this->cleanAttachmentIds($group['photos'] ?? [], $seen);
+            if ($name === '') {
+                if ($photos === []) {
+                    continue;
+                }
+                throw new ValidationFailed('Every colour needs a name.', ['groups' => 'Name each colour.']);
+            }
+            $hex = $group['hex'] ?? null;
+            $slug = Strings::slug($name, 'colour');
+            if (isset($clean[$slug])) {
+                $clean[$slug]['photos'] = [...$clean[$slug]['photos'], ...$photos];
+                continue;
+            }
+            $clean[$slug] = [
+                'name' => $name,
+                'hex' => is_string($hex) && preg_match('/^#[0-9a-fA-F]{6}$/', $hex) === 1 ? strtolower($hex) : null,
+                'photos' => $photos,
+            ];
+        }
+        $clean = array_values($clean);
+        $generalIds = $this->cleanAttachmentIds($general, $seen);
+
+        $counts = ['new' => 0, 'archived' => 0];
+
+        $this->db->transaction(function () use ($productId, $product, $clean, $generalIds, &$counts): void {
+            $valueIds = [];
+
+            if ($clean !== []) {
+                $option = $this->mediaOption($productId);
+                if ($option === null) {
+                    $existing = $this->catalog->optionBySlug('colour');
+                    $optionId = $existing === null
+                        ? (int) $this->addOption('Colour', 'color')['id']
+                        : (int) $existing['id'];
+                    $this->catalog->attachOptionToProduct($productId, $optionId, count($this->catalog->productOptions($productId)), true);
+                } else {
+                    $optionId = (int) $option['id'];
+                }
+
+                foreach ($clean as $position => $group) {
+                    $slug = Strings::slug($group['name'], 'colour');
+                    $value = $this->catalog->optionValue($optionId, $slug);
+                    if ($value === null) {
+                        $value = $this->addOptionValue($optionId, $group['name'], $group['hex']);
+                        $valueId = (int) $value['id'];
+                    } else {
+                        $valueId = (int) $value['id'];
+                        $update = ['sort_order' => $position];
+                        if ($group['hex'] !== null) {
+                            $update['color_hex'] = $group['hex'];
+                        }
+                        $this->catalog->updateOptionValue($valueId, $update);
+                    }
+                    $valueIds[$position] = $valueId;
+                }
+
+                $counts = $this->syncColourVariants($productId, $product, $optionId, $valueIds);
+            }
+
+            $this->catalog->deleteMedia($productId);
+            foreach ($clean as $position => $group) {
+                foreach ($group['photos'] as $order => $attachmentId) {
+                    $this->catalog->addMedia($productId, $attachmentId, $valueIds[$position], $order);
+                }
+            }
+            foreach ($generalIds as $order => $attachmentId) {
+                $this->catalog->addMedia($productId, $attachmentId, null, $order);
+            }
+        });
+
+        $this->audit->log($actor, 'product.photos_saved', 'product', $productId, null, [
+            'colours' => array_column($clean, 'name'),
+            'general' => count($generalIds),
+            'new_variants' => $counts['new'],
+            'archived_variants' => $counts['archived'],
+        ]);
+        $this->hooks->do('catalog/product_updated', ['product_id' => $productId]);
+
+        return $this->colourPhotos($productId) + ['new_variants' => $counts['new'], 'archived_variants' => $counts['archived']];
+    }
+
+    /** @return array<string,mixed>|null the option that drives photos on this product */
+    private function mediaOption(int $productId): ?array
+    {
+        foreach ($this->catalog->productOptions($productId) as $option) {
+            if ((int) $option['is_media_option'] === 1) {
+                return $option;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array<int,true> $seen
+     * @return list<int>
+     */
+    private function cleanAttachmentIds(mixed $ids, array &$seen): array
+    {
+        $out = [];
+        foreach (is_array($ids) ? $ids : [] as $id) {
+            $id = (int) $id;
+            if ($id > 0 && !isset($seen[$id])) {
+                $seen[$id] = true;
+                $out[] = $id;
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return array<int,true> option value ids carried by the product's active variants */
+    private function valueIdsInUse(int $productId): array
+    {
+        $inUse = [];
+        foreach ($this->catalog->variants($productId) as $variant) {
+            foreach ($this->catalog->variantOptionValueIds((int) $variant['id']) as $valueId) {
+                $inUse[$valueId] = true;
+            }
+        }
+
+        return $inUse;
+    }
+
+    /**
+     * Make the product's variants match the chosen colours.
+     *
+     * @param array<string,mixed> $product
+     * @param list<int> $colourIds chosen colour value ids, in display order
+     * @return array{new:int,archived:int}
+     */
+    private function syncColourVariants(int $productId, array $product, int $optionId, array $colourIds): array
+    {
+        $colourSet = [];
+        foreach ($this->catalog->optionValues($optionId) as $value) {
+            $colourSet[(int) $value['id']] = true;
+        }
+
+        /** @var array<string,list<array{variant:array<string,mixed>,colour:int,rest:list<int>}>> $byRest */
+        $byRest = [];
+        $archived = 0;
+        foreach ($this->catalog->variants($productId) as $variant) {
+            $colour = 0;
+            $rest = [];
+            foreach ($this->catalog->variantOptionValueIds((int) $variant['id']) as $valueId) {
+                if (isset($colourSet[$valueId])) {
+                    $colour = $valueId;
+                } else {
+                    $rest[] = $valueId;
+                }
+            }
+            if ($colour !== 0 && !in_array($colour, $colourIds, true)) {
+                $this->catalog->updateVariant((int) $variant['id'], ['status' => 'archived']);
+                $archived++;
+                continue;
+            }
+            $byRest[$this->combinationKey($rest)][] = ['variant' => $variant, 'colour' => $colour, 'rest' => $rest];
+        }
+
+        if ($byRest === []) {
+            $byRest[''] = [];
+        }
+
+        $options = $this->catalog->productOptions($productId);
+        $created = 0;
+
+        foreach ($byRest as $rows) {
+            $rest = $rows[0]['rest'] ?? [];
+            $have = [];
+            foreach ($rows as $row) {
+                if ($row['colour'] !== 0) {
+                    $have[$row['colour']] = $row['variant'];
+                }
+            }
+            $sibling = $rows[0]['variant'] ?? null;
+
+            // A variant that predates colours adopts the first colour it lacks,
+            // so its stock, SKU and price stay where they were.
+            foreach ($rows as $row) {
+                if ($row['colour'] !== 0) {
+                    continue;
+                }
+                foreach ($colourIds as $colourId) {
+                    if (!isset($have[$colourId])) {
+                        $this->catalog->attachVariantOptionValue((int) $row['variant']['id'], $colourId);
+                        $this->catalog->updateVariant((int) $row['variant']['id'], [
+                            'title' => $this->variantTitle($options, [...$rest, $colourId]),
+                        ]);
+                        $have[$colourId] = $row['variant'];
+                        break;
+                    }
+                }
+            }
+
+            foreach ($colourIds as $position => $colourId) {
+                if (isset($have[$colourId])) {
+                    continue;
+                }
+                $combination = [];
+                foreach ([...$rest, $colourId] as $valueId) {
+                    $value = $this->catalog->optionValueById($valueId);
+                    if ($value !== null) {
+                        $combination[] = ['id' => $valueId, 'value' => (string) $value['value'], 'slug' => (string) $value['slug']];
+                    }
+                }
+                $variant = $this->createVariantRow($productId, $product, $combination, $position);
+                $this->catalog->updateVariant((int) $variant['id'], [
+                    'title' => $this->variantTitle($options, [...$rest, $colourId]),
+                ]);
+                $this->copyBasePrice($sibling, (int) $variant['id']);
+                $created++;
+            }
+        }
+
+        return ['new' => $created, 'archived' => $archived];
+    }
+
+    /**
+     * "Red / Large": values in the order the product's options are shown.
+     *
+     * @param list<array<string,mixed>> $options
+     * @param list<int> $valueIds
+     */
+    private function variantTitle(array $options, array $valueIds): string
+    {
+        $labels = [];
+        foreach ($options as $option) {
+            foreach ($this->catalog->optionValues((int) $option['id']) as $value) {
+                if (in_array((int) $value['id'], $valueIds, true)) {
+                    $labels[] = (string) $value['value'];
+                }
+            }
+        }
+
+        return $labels === [] ? 'Default' : implode(' / ', $labels);
+    }
+
+    /** @param array<string,mixed>|null $sibling */
+    private function copyBasePrice(?array $sibling, int $variantId): void
+    {
+        if ($sibling === null) {
+            return;
+        }
+        $list = $this->prices->basePriceList();
+        if ($list === null) {
+            return;
+        }
+        $tier = $this->prices->bestTier((int) $list['id'], (int) $sibling['id'], null, 1);
+        if ($tier !== null) {
+            $this->prices->upsertPrice((int) $list['id'], $variantId, null, 1, (int) $tier['amount_kobo']);
+        }
+    }
+
     public function setStatus(int $productId, string $status, Actor $actor): array
     {
         if (!in_array($status, ['draft', 'active', 'archived'], true)) {

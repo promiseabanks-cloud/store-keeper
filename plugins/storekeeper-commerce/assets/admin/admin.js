@@ -197,6 +197,10 @@
         var editing = editingState[0];
         var setEditing = editingState[1];
 
+        var photosState = useState(null);
+        var photosFor = photosState[0];
+        var setPhotosFor = photosState[1];
+
         var nameState = useState('');
         var name = nameState[0];
         var setName = nameState[1];
@@ -329,7 +333,12 @@
                     el('tbody', null, props.rows.map(function (row) {
                         var stocked = (row.fulfilment_mode || 'stock') === 'stock';
                         var rows = [el('tr', { key: row.uuid },
-                            el('td', null, el('strong', null, row.name)),
+                            el('td', null, el('strong', null, row.name),
+                                window.storekeeperScreens && window.storekeeperScreens.ProductPhotos ? el('div', null,
+                                    el('button', {
+                                        type: 'button', className: 'button-link',
+                                        onClick: function () { setPhotosFor(photosFor === row.uuid ? null : row.uuid); }
+                                    }, photosFor === row.uuid ? 'Close photos' : 'Photos and colours')) : null),
                             el('td', null, money(row.price_kobo)),
                             el('td', null, row.variant_count),
                             el('td', null, stocked ? row.available + ' pieces' : '—'),
@@ -347,6 +356,14 @@
                                     row: row,
                                     onCancel: function () { setEditing(null); },
                                     onSaved: function () { setEditing(null); props.onCreated(); }
+                                }))));
+                        }
+                        if (photosFor === row.uuid && window.storekeeperScreens && window.storekeeperScreens.ProductPhotos) {
+                            rows.push(el('tr', { key: row.uuid + '-photos', className: 'sk-edit-row' },
+                                el('td', { colSpan: 6 }, el(window.storekeeperScreens.ProductPhotos, {
+                                    row: row,
+                                    onClose: function () { setPhotosFor(null); },
+                                    onSaved: function () { props.onCreated(); }
                                 }))));
                         }
                         return rows;

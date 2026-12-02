@@ -906,3 +906,29 @@ body.storekeeper-app .sk-root .button.button-primary:focus {
 .sk-measure-card p {
     margin: 4px 0;
 }
+
+/* Photos and colours of a product */
+.sk-photos { padding: 4px 0 12px; }
+.sk-photos-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.sk-photos-head h3 { margin: 0 0 4px; }
+.sk-dropzone { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0 18px; padding: 18px; border: 2px dashed #c3c4c7; border-radius: 10px; background: #fafafa; }
+.sk-dropzone p { margin: 0; }
+.sk-dropzone.is-over { border-color: #2271b1; background: #f0f6fc; }
+.sk-colour { margin: 0 0 18px; padding: 12px; border: 1px solid #dcdcde; border-radius: 10px; background: #fff; }
+.sk-colour-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+.sk-colour-dot { width: 36px; height: 36px; padding: 0; border: 1px solid #c3c4c7; border-radius: 50%; background: none; cursor: pointer; }
+.sk-colour-name { min-width: 160px; max-width: 220px; font-weight: 600; }
+.sk-colour-count { color: #646970; font-size: 12px; }
+.sk-colour-head .sk-danger { margin-left: auto; color: #b32d2e; }
+.sk-photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.sk-photo { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 1px solid #dcdcde; border-radius: 8px; background: #f6f7f7; }
+.sk-photo img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 5px; background: #e4e4e4; }
+.sk-photo-cover { position: absolute; top: 10px; left: 10px; padding: 2px 7px; border-radius: 99px; background: #1d2327; color: #fff; font-size: 11px; }
+.sk-photo-tools { display: flex; gap: 4px; }
+.sk-photo-tools button { flex: 1; min-height: 30px; padding: 0; border: 1px solid #c3c4c7; border-radius: 4px; background: #fff; cursor: pointer; line-height: 1; }
+.sk-photo-tools button:disabled { opacity: .35; cursor: default; }
+.sk-photo-move { width: 100%; max-width: 100%; font-size: 12px; }
+@media (max-width: 782px) {
+    .sk-photo-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+    .sk-photo-tools button { min-height: 38px; }
+}
