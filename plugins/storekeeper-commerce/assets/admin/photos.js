@@ -23,8 +23,15 @@
     var useRef = wp.element.useRef;
     var apiFetch = wp.apiFetch;
 
-    var config = window.storekeeperAdmin || {};
-    var root = (config.root || '/wp-json/storekeeper/v1').replace(/\/$/, '');
+    // This file loads before admin.js, which is the script WordPress attaches
+    // window.storekeeperAdmin to, so the settings are read when needed, not now.
+    function settings() {
+        return window.storekeeperAdmin || {};
+    }
+
+    function restRoot() {
+        return (settings().root || '/wp-json/storekeeper/v1').replace(/\/$/, '');
+    }
     var NONE = 'none';
     var ALLOWED = ['image/jpeg', 'image/png', 'image/webp'];
 
@@ -88,11 +95,11 @@
         body.append('alt_text', productName);
         body.append('title', productName);
 
-        return fetch(config.mediaUrl, {
+        return fetch(settings().mediaUrl || '/wp-json/wp/v2/media', {
             method: 'POST',
             body: body,
             credentials: 'same-origin',
-            headers: { 'X-WP-Nonce': config.nonce || '' }
+            headers: { 'X-WP-Nonce': settings().nonce || '' }
         }).then(function (response) {
             return response.text().then(function (text) {
                 var data = null;
@@ -193,7 +200,7 @@
         }, []);
 
         useEffect(function () {
-            apiFetch({ url: root + '/products/' + row.uuid + '/photos' }).then(function (response) {
+            apiFetch({ url: restRoot() + '/products/' + row.uuid + '/photos' }).then(function (response) {
                 var state = fromServer(response.data);
                 setGroups(state.groups);
                 setGeneral(state.general);
@@ -426,7 +433,7 @@
             setMessage(null);
 
             apiFetch({
-                url: root + '/products/' + row.uuid + '/photos',
+                url: restRoot() + '/products/' + row.uuid + '/photos',
                 method: 'PUT',
                 data: {
                     groups: named.map(function (group) {
