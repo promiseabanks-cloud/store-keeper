@@ -147,6 +147,14 @@
         var setOver = overState[1];
 
         var input = useRef(null);
+        var panel = useRef(null);
+
+        // The panel opens under the product row, which is often below the fold: bring it into view.
+        useEffect(function () {
+            if (panel.current && panel.current.scrollIntoView) {
+                panel.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }, []);
 
         useEffect(function () {
             apiFetch({ url: root + '/products/' + row.uuid + '/photos' }).then(function (response) {
@@ -459,12 +467,12 @@
         }
 
         if (!loaded) {
-            return el('div', { className: 'sk-photos' }, message
+            return el('div', { className: 'sk-photos', ref: panel }, message
                 ? el('div', { className: 'notice notice-error inline' }, el('p', null, message.text))
                 : el('p', null, 'Loading photos…'));
         }
 
-        return el('div', { className: 'sk-photos' },
+        return el('div', { className: 'sk-photos', ref: panel },
             el('div', { className: 'sk-photos-head' },
                 el('div', null,
                     el('h3', null, 'Photos and colours: ' + row.name),
