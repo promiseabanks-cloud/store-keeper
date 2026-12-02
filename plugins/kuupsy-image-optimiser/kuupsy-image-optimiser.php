@@ -157,7 +157,12 @@ if (!class_exists('Kuupsy_Image_Optimiser', false)) {
             $editor->set_quality($quality);
 
             $dir = dirname($path);
-            $name = wp_unique_filename($dir, pathinfo($path, PATHINFO_FILENAME) . '.webp');
+            // The original is deleted right after, so reuse its name when nothing else has it;
+            // WordPress's own unique-name check would add "-1" because the original still exists.
+            $name = pathinfo($path, PATHINFO_FILENAME) . '.webp';
+            if (file_exists($dir . '/' . $name)) {
+                $name = wp_unique_filename($dir, $name);
+            }
             $saved = $editor->save($dir . '/' . $name, 'image/webp');
             if (is_wp_error($saved) || !isset($saved['path']) || !is_file($saved['path'])) {
                 return null;
