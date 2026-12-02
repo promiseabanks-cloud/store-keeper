@@ -204,6 +204,7 @@
 
             var results = [];
             var failed = 0;
+            var firstError = '';
             var index = 0;
 
             function next() {
@@ -221,8 +222,11 @@
                     return upload(file, row.name).then(function (media) {
                         results.push({ photo: thumbOf(media), colour: colour });
                     });
-                }).catch(function () {
+                }).catch(function (failure) {
                     failed += 1;
+                    if (!firstError) {
+                        firstError = (failure && failure.message) ? failure.message : 'The server refused the upload.';
+                    }
                 }).then(next);
             }
 
@@ -279,7 +283,7 @@
                 var notes = [];
                 notes.push(results.length + ' photo(s) added and sorted by colour. Check the names, then save.');
                 if (failed > 0) {
-                    notes.push(failed + ' could not be uploaded.');
+                    notes.push(failed + ' could not be uploaded. The server said: ' + firstError);
                 }
                 if (skipped > 0) {
                     notes.push(skipped + ' skipped (not JPEG, PNG or WebP).');
