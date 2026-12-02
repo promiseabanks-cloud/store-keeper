@@ -77,13 +77,49 @@
         });
     }
 
+    /**
+     * Upload one photo. fetch is used directly so that when the server answers with
+     * something that is not JSON (a firewall page, a PHP notice, a size limit) the
+     * message says what it was, instead of a bare "not a valid JSON response".
+     */
     function upload(file, productName) {
         var body = new FormData();
         body.append('file', file, file.name);
         body.append('alt_text', productName);
         body.append('title', productName);
 
-        return apiFetch({ url: config.mediaUrl, method: 'POST', body: body });
+        return fetch(config.mediaUrl, {
+            method: 'POST',
+            body: body,
+            credentials: 'same-origin',
+            headers: { 'X-WP-Nonce': config.nonce || '' }
+        }).then(function (response) {
+            return response.text().then(function (text) {
+                var data = null;
+                try {
+                    data = JSON.parse(text);
+                } catch (error) {
+                    // A PHP notice printed before the JSON would break a strict parse.
+                    var start = text.indexOf('{"');
+                    if (start > 0) {
+                        try {
+                            data = JSON.parse(text.slice(start));
+                        } catch (second) {
+                            data = null;
+                        }
+                    }
+                }
+
+                if (response.ok && data && data.id) {
+                    return data;
+                }
+
+                var reason = data && data.message
+                    ? data.message
+                    : text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+                throw new Error('HTTP ' + response.status + (reason ? ': ' + reason : ''));
+            });
+        });
     }
 
     function thumbOf(media) {
