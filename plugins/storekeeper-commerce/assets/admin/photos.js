@@ -133,7 +133,15 @@
         var sizes = (media.media_details && media.media_details.sizes) || {};
         var pick = sizes.medium || sizes.thumbnail || null;
 
-        return { id: media.id, thumb: pick ? pick.source_url : media.source_url, url: media.source_url };
+        var details = media.media_details || {};
+
+        return {
+            id: media.id,
+            thumb: pick ? pick.source_url : media.source_url,
+            url: media.source_url,
+            w: details.width || 0,
+            h: details.height || 0
+        };
     }
 
     function fromServer(data) {
@@ -397,6 +405,40 @@
             change(nextGroups, nextGeneral);
         }
 
+        function isWide(photo) {
+            return !!photo && photo.w > 0 && photo.h > 0 && photo.w > photo.h;
+        }
+
+        // The product page opens each colour on its first landscape photo.
+        function heroOf(list) {
+            for (var i = 0; i < list.length; i++) {
+                if (isWide(list[i])) {
+                    return list[i].id;
+                }
+            }
+            return null;
+        }
+
+        function makeHero(photoId) {
+            var at = locate(photoId);
+            if (!at || at.group === NONE) {
+                return;
+            }
+            var nextGroups = copyGroups();
+            var nextGeneral = general.slice();
+            var list = listOf(nextGroups, nextGeneral, at.group);
+            var photo = list.splice(at.index, 1)[0];
+            var first = 0;
+            for (var i = 0; i < list.length; i++) {
+                if (isWide(list[i])) {
+                    first = i;
+                    break;
+                }
+            }
+            list.splice(first, 0, photo);
+            change(nextGroups, nextGeneral);
+        }
+
         function removePhoto(photoId) {
             var at = locate(photoId);
             if (!at) {
@@ -487,10 +529,14 @@
             }, options);
         }
 
-        function tile(photo, where, position, length) {
+        function tile(photo, where, position, length, heroId) {
             return el('li', { key: photo.id, className: 'sk-photo' },
                 el('img', { src: photo.thumb, alt: '', loading: 'lazy' }),
                 position === 0 ? el('span', { className: 'sk-photo-cover' }, 'Cover') : null,
+                heroId === photo.id ? el('span', { className: 'sk-photo-hero' }, 'Hero') : null,
+                isWide(photo) && heroId !== photo.id && where !== NONE ? el('button', {
+                    type: 'button', className: 'sk-photo-makehero', title: 'Use this landscape photo as the hero', onClick: function () { makeHero(photo.id); }
+                }, 'Make hero') : null,
                 el('div', { className: 'sk-photo-tools' },
                     el('button', {
                         type: 'button', title: 'Move earlier', 'aria-label': 'Move earlier',
@@ -524,7 +570,7 @@
                 el('div', null,
                     el('h3', null, 'Photos and colours: ' + row.name),
                     el('p', { className: 'description' },
-                        'Add all of the photos. They are sorted by the colour of the outfit and each colour gets its own button on the product page, loading only that colour’s photos. The first photo of a colour is its cover.')
+                        'Add all of the photos. They are sorted by the colour of the outfit and each colour gets its own button on the product page, loading only that colour’s photos. The first photo of a colour is its cover. Landscape (wide) photos are found automatically and the first one of each colour becomes the full-screen hero on the product page; use Make hero to choose a different one.')
                 ),
                 el('button', { type: 'button', className: 'button-link', onClick: props.onClose }, 'Close')
             ),
@@ -578,8 +624,11 @@
                             onClick: function () { removeGroup(index); }
                         }, 'Remove colour')
                     ),
+                    group.photos.length > 0 && heroOf(group.photos) === null
+                        ? el('p', { className: 'sk-hero-note' }, 'No landscape photo for this colour yet. The product page will open it on the cover photo over a soft blurred background. Add a wide photo to give it a full-screen hero.')
+                        : null,
                     el('ul', { className: 'sk-photo-grid' }, group.photos.map(function (photo, position) {
-                        return tile(photo, index, position, group.photos.length);
+                        return tile(photo, index, position, group.photos.length, heroOf(group.photos));
                     }))
                 );
             }),

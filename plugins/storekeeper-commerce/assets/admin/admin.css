@@ -924,6 +924,9 @@ body.storekeeper-app .sk-root .button.button-primary:focus {
 .sk-photo { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 1px solid #dcdcde; border-radius: 8px; background: #f6f7f7; }
 .sk-photo img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 5px; background: #e4e4e4; }
 .sk-photo-cover { position: absolute; top: 10px; left: 10px; padding: 2px 7px; border-radius: 99px; background: #1d2327; color: #fff; font-size: 11px; }
+.sk-photo-hero { position: absolute; top: 10px; right: 10px; padding: 2px 7px; border-radius: 99px; background: #b08a3e; color: #fff; font-size: 11px; }
+.sk-photo-makehero { position: absolute; top: 8px; right: 8px; padding: 2px 7px; border: 1px solid #c3c4c7; border-radius: 99px; background: #fff; font-size: 11px; cursor: pointer; }
+.sk-hero-note { margin: 0 0 8px; color: #646970; font-size: 12px; }
 .sk-photo-tools { display: flex; gap: 4px; }
 .sk-photo-tools button { flex: 1; min-height: 30px; padding: 0; border: 1px solid #c3c4c7; border-radius: 4px; background: #fff; cursor: pointer; line-height: 1; }
 .sk-photo-tools button:disabled { opacity: .35; cursor: default; }

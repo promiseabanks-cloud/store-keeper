@@ -134,7 +134,16 @@ final class CatalogController
             $thumb = function_exists('wp_get_attachment_image_url') ? wp_get_attachment_image_url($id, 'medium') : false;
             $full = function_exists('wp_get_attachment_url') ? wp_get_attachment_url($id) : false;
 
-            return ['id' => $id, 'thumb' => (string) ($thumb ?: $full), 'url' => (string) ($full ?: $thumb)];
+            $meta = function_exists('wp_get_attachment_metadata') ? wp_get_attachment_metadata($id) : false;
+            $meta = is_array($meta) ? $meta : [];
+
+            return [
+                'id' => $id,
+                'thumb' => (string) ($thumb ?: $full),
+                'url' => (string) ($full ?: $thumb),
+                'w' => (int) ($meta['width'] ?? 0),
+                'h' => (int) ($meta['height'] ?? 0),
+            ];
         };
 
         foreach ($state['groups'] as $index => $group) {
