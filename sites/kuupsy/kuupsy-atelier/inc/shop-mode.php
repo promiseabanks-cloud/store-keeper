@@ -63,6 +63,8 @@ if (!kp_is_shop()) {
     return;
 }
 
+require_once __DIR__ . '/lookbook.php';
+
 // The shop's home page is the catalogue.
 add_filter('request', static function (array $vars): array {
     if ($vars === [] && class_exists('\\StoreKeeper\\Commerce\\Storefront\\Storefront')) {

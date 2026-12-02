@@ -19,6 +19,7 @@ $kp_groups = [
         ['/ready-to-wear/', 'Ready-to-Wear', 'Shop the collection'],
         ['/bespoke/',       'Bespoke',       'Made around you'],
         ['/bridal/',        'Bridal',        'Haute and traditional'],
+        [kp_shop_url('/lookbook/'), 'Lookbook', 'Looks and the pieces in them'],
         ['#book',           'Book a Fitting', 'Start your bespoke piece', true],
     ]],
     ['The House', [
@@ -75,6 +76,7 @@ $kp_bag = kp_is_shop() ? kp_bag_count() : 0;
                 <?php foreach (array_slice($kp_cats, 0, 4) as $c) : ?>
                     <a href="<?php echo esc_url($c['url']); ?>"><?php echo esc_html($c['name']); ?></a>
                 <?php endforeach; ?>
+                <a href="<?php echo esc_url(kp_shop_url('/lookbook/')); ?>">Lookbook</a>
             </nav>
         </div>
         <a class="kp-shophead__logo" href="<?php echo esc_url(kp_shop_url('/')); ?>" aria-label="<?php esc_attr_e('Kuupsy shop', 'kuupsy-atelier'); ?>">
