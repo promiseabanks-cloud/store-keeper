@@ -174,8 +174,8 @@ add_action('wp_enqueue_scripts', static function (): void {
     }
     $dir = get_template_directory();
     $uri = get_template_directory_uri();
-    wp_enqueue_style('kuupsy-lookbook', $uri . '/assets/css/kuupsy-lookbook.css', ['kuupsy-shop'], (string) filemtime($dir . '/assets/css/kuupsy-lookbook.css'));
-    wp_enqueue_script('kuupsy-lookbook', $uri . '/assets/js/kuupsy-lookbook.js', [], (string) filemtime($dir . '/assets/js/kuupsy-lookbook.js'), true);
+    wp_enqueue_style('kuupsy-looks', $uri . '/assets/css/kuupsy-lookbook.css', ['kuupsy-shop'], (string) filemtime($dir . '/assets/css/kuupsy-lookbook.css'));
+    wp_enqueue_script('kuupsy-looks', $uri . '/assets/js/kuupsy-lookbook.js', [], (string) filemtime($dir . '/assets/js/kuupsy-lookbook.js'), true);
 }, 40);
 
 // --------------------------------------------------------------------- admin
